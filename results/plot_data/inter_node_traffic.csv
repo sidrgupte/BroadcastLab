@@ -1,0 +1,6 @@
+placement,torus_2d,torus_3d,hypercube
+single_node,0,0,0
+2_nodes_contiguous,2,2,2
+2_nodes_interleaved,56,48,16
+4_nodes_contiguous,4,3,3
+4_nodes_interleaved,56,48,48

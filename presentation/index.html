@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>BroadcastLab | Parallel Computing</title>
+<!-- Stylesheets -->
+<link href="/assets-local/css/main.css" rel="stylesheet"/>
+<link href="/assets-local/assets/vendor/katex/katex.min.css" rel="stylesheet"/>
+<!-- KaTeX -->
+<script defer="" src="/assets-local/assets/vendor/katex/katex.min.js"></script>
+<script defer="" src="/assets-local/assets/vendor/katex/contrib/auto-render.min.js"></script>
+<!-- Plotly -->
+<script defer="" src="/assets-local/assets/vendor/plotly/plotly.min.js"></script>
+<!-- Three.js import map -->
+<script type="importmap">
+    {
+        "imports": {
+            "three": "/assets-local/assets/vendor/three/build/three.module.js",
+            "three/addons/": "/assets-local/assets/vendor/three/examples/jsm/"
+        }
+    }
+    </script>
+<!-- Presentation -->
+<script defer="" src="/assets-local/js/main.js"></script>
+<script defer="" src="/assets-local/js/networks.js"></script>
+<script defer="" src="/assets-local/js/matrices.js"></script>
+<script src="/assets-local/js/networks3d.js" type="module"></script>
+<script defer="" src="/assets-local/js/properties.js"></script>
+<script defer="" src="/assets-local/js/isomorphism.js"></script>
+<script defer="" src="/assets-local/js/broadcast.js"></script>
+<script defer="" src="/assets-local/js/pipeline.js"></script>
+<script defer src="/assets-local/js/race.js"></script>
+<script defer src="/assets-local/js/closing.js"></script>
+</head>
+<body>
+<main id="presentation">
+
+<section class="slide active" id="introduction">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">PARALLEL COMPUTING · PROJECT 05</span>
+</header>
+<div class="slide-content">
+<div class="eyebrow">
+                    TOPOLOGY-AWARE COMMUNICATION
+                </div>
+<h1>Broadcasting on Three<br/>64-Node Networks</h1>
+<p class="subtitle">
+                    Network geometry, MPI and parallel performance
+                </p>
+<div class="accent-line"></div>
+
+<p class="presenter">Siddhartha Gupte</p>
+
+<p class="affiliation">
+    <!-- Department of Applied Mathematics and Statistics<br> -->
+    Stony Brook University
+</p>
+<footer class="slide-footer">
+<span>NETWORKS / ALGORITHMS / PERFORMANCE</span>
+</footer>
+</section>
+
+<section class="slide" id="motivation">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">INTRODUCTION</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">MOTIVATION AND OBJECTIVES</div>
+<h2>Does network topology affect broadcast performance?</h2>
+<p class="description">
+                    Broadcasting distributes data from one process
+                    to every other process in a parallel system.
+                    Network connectivity and communication strategies
+                    can influence its performance.
+                </p>
+<div class="three-column">
+<div class="panel">
+<div class="panel-title">Network Geometry</div>
+<p class="description">
+                            Study the mathematical properties of
+                            three 64-node networks.
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">Broadcast Algorithms</div>
+<p class="description">
+                            Develop topology-aware broadcast
+                            algorithms using MPI.
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">Performance</div>
+<p class="description">
+                            Compare custom algorithms with MPI_Bcast
+                            and investigate pipelining and rank placement.
+                        </p>
+</div>
+</div>
+<p class="description">Geometry → Isomorphism → Algorithms → Optimization → Experiments → Demonstration</p></div>
+<footer class="slide-footer">INTRODUCTION / MOTIVATION AND OBJECTIVES</footer>
+</section>
+
+<section class="slide" id="network-properties">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">NETWORK GEOMETRY</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">01 / NETWORK TOPOLOGIES</div>
+<h2>Three Networks. 64 Vertices Each.</h2>
+<div class="three-column">
+<div class="panel">
+<div class="panel-title">2D Torus</div>
+<div class="panel-subtitle">8 × 8</div>
+<div class="network-container" id="network-torus-2d"></div>
+<p class="figure-caption">
+                            Periodic connections in two dimensions
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">3D Torus</div>
+<div class="panel-subtitle">4 × 4 × 4</div>
+<div class="network-container" id="network-torus-3d"></div>
+<p class="figure-caption">
+                            Drag to rotate · Scroll to zoom
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">6D Hypercube</div>
+<div class="panel-subtitle">2⁶</div>
+<div class="network-container" id="network-hypercube"></div>
+<p class="figure-caption">
+                            Connections between one-bit neighbors
+                        </p>
+</div>
+</div>
+<p class="description">
+                    All three networks contain 64 vertices,
+                    but their connectivity differs.
+                </p>
+</div>
+<footer class="slide-footer">NETWORK GEOMETRY / NETWORK TOPOLOGIES</footer>
+</section>
+
+<section class="slide" id="adjacency-matrices">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">NETWORK GEOMETRY</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">01 / ADJACENCY AND DISTANCE</div>
+<h2>Adjacency and Distance Matrices</h2>
+
+
+
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-5-0" aria-selected="true" id="tab-5-0-button" role="tab" tabindex="0" type="button">Adjacency</button><button aria-controls="tab-5-1" aria-selected="false" id="tab-5-1-button" role="tab" tabindex="-1" type="button">Distance</button></div><div aria-labelledby="tab-5-0-button" class="tab-pane" data-init="adjacency-matrices" id="tab-5-0" role="tabpanel"><p class="description">
+                    Each entry indicates whether two vertices
+                    are directly connected.
+                </p><div class="three-column">
+<div class="panel">
+<div class="panel-title">2D Torus</div>
+<div class="matrix-container" id="adjacency-torus-2d"></div>
+</div>
+<div class="panel">
+<div class="panel-title">3D Torus</div>
+<div class="matrix-container" id="adjacency-torus-3d"></div>
+</div>
+<div class="panel">
+<div class="panel-title">6D Hypercube</div>
+<div class="matrix-container" id="adjacency-hypercube"></div>
+</div>
+</div><div class="matrix-legend">
+<span class="legend-entry">
+<span class="legend-square disconnected"></span>
+                        0: Not connected
+                    </span>
+<span class="legend-entry">
+<span class="legend-square connected"></span>
+                        1: Connected
+                    </span>
+</div><p class="description">
+                    All three matrices are sparse and symmetric.
+                </p></div><div aria-labelledby="tab-5-1-button" class="tab-pane" data-init="distance-matrices" hidden="" id="tab-5-1" role="tabpanel"><p class="description">
+                    Each entry represents the minimum number of
+                    communication hops between two vertices.
+                </p><div class="three-column">
+<div class="panel">
+<div class="panel-title">2D Torus</div>
+<div class="matrix-container" id="distance-torus-2d"></div>
+<p class="figure-caption">Maximum distance: 8 hops</p>
+</div>
+<div class="panel">
+<div class="panel-title">3D Torus</div>
+<div class="matrix-container" id="distance-torus-3d"></div>
+<p class="figure-caption">Maximum distance: 6 hops</p>
+</div>
+<div class="panel">
+<div class="panel-title">6D Hypercube</div>
+<div class="matrix-container" id="distance-hypercube"></div>
+<p class="figure-caption">Maximum distance: 6 hops</p>
+</div>
+</div><p class="description">
+                    The 3D torus and hypercube have shorter maximum
+                    communication distances than the 2D torus.
+                </p></div></div>
+<footer class="slide-footer">NETWORK GEOMETRY / ADJACENCY AND DISTANCE</footer>
+</section>
+
+<section class="slide" id="graph-properties">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">NETWORK GEOMETRY</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">01 / GRAPH PROPERTIES</div>
+<h2>Quantitative Comparison</h2>
+<div class="panel" id="graph-properties-table"></div>
+<div class="two-column">
+<div class="panel">
+<div class="panel-title">Communication Distance</div>
+<p class="description">
+                            The 3D torus and hypercube have smaller
+                            diameters and average distances than
+                            the 2D torus.
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">Structural Similarity</div>
+<p class="description">
+                            The 3D torus and hypercube have identical
+                            degree, diameter and average distance.
+                            Are they structurally equivalent?
+                        </p>
+</div>
+</div>
+</div>
+<footer class="slide-footer">NETWORK GEOMETRY / GRAPH PROPERTIES</footer>
+</section>
+
+<section class="slide" id="isomorphism-proof">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">ISOMORPHISM</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">02 / MATHEMATICAL PROOF</div>
+<h2>Why Are the Two Networks Isomorphic?</h2>
+<div class="two-column">
+<div class="panel">
+<div class="panel-title">Gray Code Mapping</div>
+<table class="scientific-table">
+<thead>
+<tr>
+<th>Coordinate</th>
+<th>Gray Code</th>
+</tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>00</td></tr>
+<tr><td>1</td><td>01</td></tr>
+<tr><td>2</td><td>11</td></tr>
+<tr><td>3</td><td>10</td></tr>
+</tbody>
+</table>
+<p class="description">
+                            Consecutive coordinates, including 3 and 0,
+                            differ by exactly one bit.
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">Proof</div>
+<div class="proof-equation">
+                            \[
+                            \phi(i,j,k)=g(i)g(j)g(k)
+                            \]
+                        </div>
+<h3>1. Bijection</h3>
+<p class="description">
+                            Each coordinate has a unique two-bit code.
+                            Hence, all 64 torus vertices map uniquely
+                            onto the 64 hypercube vertices.
+                        </p>
+<h3>2. Adjacency Preservation</h3>
+<p class="description">
+                            A torus edge changes exactly one coordinate
+                            by one periodic step. This corresponds to
+                            changing exactly one hypercube bit,
+                            and vice versa.
+                        </p>
+</div>
+</div>
+<div class="proof-conclusion">
+                    \[
+                    C_4 \square C_4 \square C_4 \cong Q_6
+                    \]
+                </div>
+</div>
+<footer class="slide-footer">ISOMORPHISM / MATHEMATICAL PROOF</footer>
+</section>
+
+<section class="slide" id="isomorphism-interactive">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">ISOMORPHISM</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">02 / NUMERICAL VERIFICATION</div>
+<h2>Interactive Mapping and Verification</h2>
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-9-0" aria-selected="true" id="tab-9-0-button" role="tab" tabindex="0" type="button">Gray-code mapping</button><button aria-controls="tab-9-1" aria-selected="false" id="tab-9-1-button" role="tab" tabindex="-1" type="button">Numerical verification</button></div><div aria-labelledby="tab-9-0-button" class="tab-pane" data-init="isomorphism-interactive" id="tab-9-0" role="tabpanel"><div class="two-column">
+<div class="panel">
+<div class="panel-title">Interactive Mapping</div>
+<div id="isomorphism-demo"></div>
+</div>
+<div class="panel">
+<div class="panel-title">Mapping Rules</div>
+<p class="description">
+                            Select any torus vertex using its three
+                            coordinates.
+                        </p>
+<div class="proof-equation">
+                            \[
+                            r_T=16i+4j+k
+                            \]
+                        </div>
+<div class="proof-equation">
+                            \[
+                            \phi(i,j,k)=g(i)g(j)g(k)
+                            \]
+                        </div>
+<p class="description">
+                            The resulting six-bit binary number
+                            identifies the corresponding hypercube vertex.
+                        </p>
+<p class="description">
+                            Every torus vertex has exactly one
+                            corresponding hypercube vertex.
+                        </p>
+</div>
+</div></div><div aria-labelledby="tab-9-1-button" class="tab-pane" data-init="matrix-equivalence" hidden="" id="tab-9-1" role="tabpanel"><div id="matrix-equivalence-demo"></div><div class="three-column">
+<div class="panel verification-panel">
+<div class="panel-subtitle">Unique mapped vertices</div>
+<div class="verification-value" id="verified-vertices">
+                            ...
+                        </div>
+</div>
+<div class="panel verification-panel">
+<div class="panel-subtitle">Adjacency mismatches</div>
+<div class="verification-value" id="adjacency-mismatches">
+                            ...
+                        </div>
+</div>
+<div class="panel verification-panel">
+<div class="panel-subtitle">Distance mismatches</div>
+<div class="verification-value" id="distance-mismatches">
+                            ...
+                        </div>
+</div>
+</div><p class="description" id="equivalence-conclusion">
+                    Comparing the networks under the Gray code mapping.
+                </p></div></div>
+<footer class="slide-footer">ISOMORPHISM / NUMERICAL VERIFICATION</footer>
+</section>
+
+<section class="slide" id="broadcast-torus-2d">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">BROADCAST ALGORITHMS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">03 / CUSTOM BROADCASTING</div>
+<h2>Topology-Aware Broadcasting</h2>
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-12-0" aria-selected="true" id="tab-12-0-button" role="tab" tabindex="0" type="button">2D Torus</button><button aria-controls="tab-12-1" aria-selected="false" id="tab-12-1-button" role="tab" tabindex="-1" type="button">3D Torus</button><button aria-controls="tab-12-2" aria-selected="false" id="tab-12-2-button" role="tab" tabindex="-1" type="button">6D Hypercube</button></div><div aria-labelledby="tab-12-0-button" class="tab-pane" data-init="broadcast-torus-2d" id="tab-12-0" role="tabpanel"><div class="broadcast-layout">
+<div class="panel">
+<div id="torus-2d-animation"></div>
+</div>
+<div class="panel">
+<div class="panel-title">Stage I: x-direction</div>
+<p>Rounds 1–4</p>
+<p>Broadcast along the first column.</p>
+<p>8 informed processes.</p>
+<div class="panel-title">Stage II: y-direction</div>
+<p>Rounds 5–8</p>
+<p>Broadcast concurrently along all eight rows.</p>
+<p>64 informed processes.</p>
+
+</div>
+</div></div><div aria-labelledby="tab-12-1-button" class="tab-pane" data-init="broadcast-torus-3d" hidden="" id="tab-12-1" role="tabpanel"><div class="broadcast-layout">
+<div class="panel">
+<div id="torus-3d-animation"></div>
+</div>
+<div class="panel">
+<div class="panel-title">Stage I: x-direction</div>
+<p>Rounds 1–2 · 4 informed processes</p>
+<div class="panel-title">Stage II: y-direction</div>
+<p>Rounds 3–4 · 16 informed processes</p>
+<div class="panel-title">Stage III: z-direction</div>
+<p>Rounds 5–6 · 64 informed processes</p>
+<p class="panel-subtitle">
+                            Drag to rotate. Scroll to zoom.
+                        </p>
+
+</div>
+</div></div><div aria-labelledby="tab-12-2-button" class="tab-pane" data-init="broadcast-hypercube" hidden="" id="tab-12-2" role="tabpanel"><div class="broadcast-layout">
+<div class="panel">
+<div id="hypercube-animation"></div>
+</div>
+<div class="panel">
+<div class="panel-title">Recursive Doubling</div>
+<p>
+                            Every informed rank sends to a neighbor
+                            obtained by flipping one bit.
+                        </p>
+<p>
+                            \(v = u \oplus 2^i\)
+                        </p>
+<div class="panel-title">Bit Order</div>
+<p>4 → 5 → 2 → 3 → 0 → 1</p>
+<div class="panel-title">Information Propagation</div>
+<p>1 → 2 → 4 → 8 → 16 → 32 → 64</p>
+<p class="panel-subtitle">
+                            The bit order preserves the 3D torus
+                            broadcast schedule under Gray-code mapping.
+                        </p>
+
+</div>
+</div></div><div class="broadcast-legend shared-legend">
+<span><i style="background:#22c55e"></i>Root</span>
+<span><i style="background:#2563eb"></i>Informed</span>
+<span><i style="background:#22d3ee"></i>Active transmission</span>
+<span><i style="background:#334155"></i>Uninformed</span>
+</div></div>
+<footer class="slide-footer">BROADCAST ALGORITHMS / CUSTOM BROADCASTING</footer>
+</section>
+
+<section class="slide" id="mpi-implementation">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">BROADCAST ALGORITHMS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">03 / MPI IMPLEMENTATION</div>
+<h2>MPI Implementation</h2>
+<div class="three-column">
+<div class="panel">
+<div class="panel-title">Graph Communicator</div>
+<code>MPI_Graph_create()</code>
+<p>Topology-specific neighbor lists.</p>
+<p>Rank reordering disabled.</p>
+<p>Precomputed parents and ordered children.</p>
+</div>
+<div class="panel">
+<div class="panel-title">Custom Broadcast</div>
+<div class="mpi-flow">
+<div>MPI_Irecv()</div>
+<span>↓</span>
+<div>MPI_Wait()</div>
+<span>↓</span>
+<div>MPI_Isend()</div>
+<span>↓</span>
+<div>MPI_Wait()</div>
+</div>
+<p class="panel-subtitle">
+                            Receive from parent and forward
+                            sequentially to children.
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">MPI Baseline</div>
+<code>MPI_Bcast()</code>
+<p>Built-in collective operation.</p>
+<p>Implementation-dependent algorithm.</p>
+<p>Same communicator, message size and rank placement.</p>
+</div>
+</div>
+<div class="panel">
+<div class="panel-title">Implementation Properties</div>
+<p>
+                        No barriers between broadcast stages ·
+                        Explicit request completion ·
+                        No additional message buffers for chunking
+                    </p>
+</div>
+</div>
+<footer class="slide-footer">BROADCAST ALGORITHMS / MPI IMPLEMENTATION</footer>
+</section>
+
+<section class="slide" id="broadcast-bounds">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">BROADCAST ALGORITHMS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">03 / LOWER BOUNDS</div>
+<h2>Lower Bounds on Broadcasting</h2>
+<div class="two-column">
+<div class="panel">
+<div class="panel-title">Diameter Bound</div>
+<p>
+                            Information can travel at most one
+                            network edge per round.
+                        </p>
+<div class="bound-equation">
+                            \[
+                                R \geq D
+                            \]
+                        </div>
+<p>
+                            The farthest process cannot receive
+                            the message in fewer than D rounds.
+                        </p>
+</div>
+<div class="panel">
+<div class="panel-title">One-Port Bound</div>
+<p>
+                            Each informed process can inform
+                            at most one new process per round.
+                        </p>
+<div class="bound-equation">
+                            \[
+                                2^R \geq P
+                                \quad\Rightarrow\quad
+                                R \geq \lceil \log_2 P \rceil
+                            \]
+                        </div>
+<p>
+                            For 64 processes, at least 6 rounds
+                            are required.
+                        </p>
+</div>
+</div>
+<div class="panel">
+<table class="scientific-table">
+<thead>
+<tr>
+<th>Topology</th>
+<th>Diameter</th>
+<th>Lower Bound</th>
+<th>Achieved</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2D Torus</td>
+<td>8</td>
+<td>8</td>
+<td class="optimal-rounds">8 ✓</td>
+</tr>
+<tr>
+<td>3D Torus</td>
+<td>6</td>
+<td>6</td>
+<td class="optimal-rounds">6 ✓</td>
+</tr>
+<tr>
+<td>6D Hypercube</td>
+<td>6</td>
+<td>6</td>
+<td class="optimal-rounds">6 ✓</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="bound-conclusion">
+                    \[
+                        R_{\min} \geq
+                        \max\left(D,\lceil\log_2 P\rceil\right)
+                    \]
+
+                    <p>All three custom schedules attain this bound.</p>
+</div>
+</div>
+<footer class="slide-footer">BROADCAST ALGORITHMS / LOWER BOUNDS</footer>
+</section>
+
+<section class="slide" id="broadcast-pipeline">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">COMMUNICATION OPTIMIZATION</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">04 / MESSAGE PIPELINING</div>
+<h2>Message Chunking and Pipelining</h2>
+<div class="broadcast-layout">
+<div class="panel">
+<div id="pipeline-animation"></div>
+</div>
+<div class="panel">
+<div class="panel-title">Message Chunking</div>
+<p>
+                            Divide N doubles into chunks of q doubles.
+                        </p>
+<div class="bound-equation">
+                            \[
+                                K = \left\lceil \frac{N}{q} \right\rceil
+                            \]
+                        </div>
+<div class="panel-title">Pipelining</div>
+<p>
+                            Forward completed chunks without waiting
+                            for the entire message.
+                        </p>
+<div class="panel-title">Communication Cost</div>
+<p>63K chunk transmissions.</p>
+<p>Unchanged total payload: 63m bytes.</p>
+<p class="panel-subtitle">
+                            Smaller chunks improve overlap but
+                            increase communication startup costs.
+                        </p>
+</div>
+</div>
+</div>
+<footer class="slide-footer">COMMUNICATION OPTIMIZATION / MESSAGE PIPELINING</footer>
+</section>
+
+<section class="slide" id="pipeline-theory">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">COMMUNICATION OPTIMIZATION</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">04 / PIPELINE MODEL</div>
+<h2>Theoretical Pipeline Performance</h2>
+<div class="two-column">
+<div class="panel">
+<div class="panel-title">Unchunked Broadcast</div>
+<div class="bound-equation">
+                            \[
+                                T_{\mathrm{full}} = D(\alpha+\beta m)
+                            \]
+                        </div>
+<p>One complete message per transmission.</p>
+</div>
+<div class="panel">
+<div class="panel-title">Pipelined Broadcast</div>
+<div class="bound-equation">
+                            \[
+                                T_{\mathrm{pipe}} =
+                                [D+(K-1)L](\alpha+\beta c)
+                            \]
+                        </div>
+<p>L is the sufficient interval between successive chunks, accounting for sequential sends and receives.</p>
+</div>
+</div>
+<div class="panel">
+<table class="scientific-table">
+<thead>
+<tr>
+<th>Topology</th>
+<th>Diameter (D)</th>
+<th>Pipeline Interval (L)</th>
+<th>Asymptotic Round Speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2D Torus</td>
+<td>8</td>
+<td>4</td>
+<td class="optimal-rounds">2.0×</td>
+</tr>
+<tr>
+<td>3D Torus</td>
+<td>6</td>
+<td>6</td>
+<td>1.0×</td>
+</tr>
+<tr>
+<td>6D Hypercube</td>
+<td>6</td>
+<td>6</td>
+<td>1.0×</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="bound-conclusion">
+
+                    \[
+                        S_{\mathrm{rounds}} =
+                        \frac{KD}{D+(K-1)L}
+                        \longrightarrow \frac{D}{L}
+                    \]
+
+                    <p>The 2D torus offers greater theoretical
+                    opportunity for pipelining.</p>
+</div>
+<p class="panel-subtitle">Round speedup compares against K sequential chunk broadcasts, not a single full-message broadcast.</p></div>
+<footer class="slide-footer">COMMUNICATION OPTIMIZATION / PIPELINE MODEL</footer>
+</section>
+
+<section class="slide" id="experimental-methodology">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">EXPERIMENTAL ANALYSIS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">05 / METHODOLOGY AND VALIDATION</div>
+<h2>Methodology and Validation</h2>
+
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-19-0" aria-selected="true" id="tab-19-0-button" role="tab" tabindex="0" type="button">Overview</button><button aria-controls="tab-19-1" aria-selected="false" id="tab-19-1-button" role="tab" tabindex="-1" type="button">Configurations</button><button aria-controls="tab-19-2" aria-selected="false" id="tab-19-2-button" role="tab" tabindex="-1" type="button">Validation details</button></div><div aria-labelledby="tab-19-0-button" class="tab-pane" data-init="experimental-methodology" id="tab-19-0" role="tabpanel"><div class="three-column"><div class="panel"><div class="panel-title">Execution</div><p>64 ranks on SeaWulf; exclusive allocations, physical-core binding.</p><p>1, 2 or 4 nodes; contiguous and interleaved placement.</p></div><div class="panel"><div class="panel-title">Timing</div><p>3 warmups + 10 timed repetitions; barrier before each run.</p><p>Median of maximum rank times; IQR for variability.</p></div><div class="panel"><div class="panel-title">Validation</div><div class="broadcast-metric">54/54</div><p>SeaWulf correctness tests passed.</p></div></div><div class="panel"><p>81 configurations · 2,430 timed measurements · 8, 80, 800 MB messages · 32 KiB–8 MiB chunks (512 KiB on multiple nodes).</p></div></div><div aria-labelledby="tab-19-1-button" class="tab-pane" data-init="benchmark-configurations" hidden="" id="tab-19-1" role="tabpanel"><div class="three-column">
+<div class="panel">
+<div class="panel-title">Message Sizes</div>
+<table class="scientific-table">
+<tr>
+<th>Doubles</th>
+<th>Payload</th>
+</tr>
+<tr><td>10⁶</td><td>8 MB</td></tr>
+<tr><td>10⁷</td><td>80 MB</td></tr>
+<tr><td>10⁸</td><td>800 MB</td></tr>
+</table>
+</div>
+<div class="panel">
+<div class="panel-title">Chunk Sizes</div>
+<table class="scientific-table">
+<tr>
+<th>Doubles</th>
+<th>Payload</th>
+</tr>
+<tr><td>4,096</td><td>32 KiB</td></tr>
+<tr><td>16,384</td><td>128 KiB</td></tr>
+<tr><td>65,536</td><td>512 KiB</td></tr>
+<tr><td>262,144</td><td>2 MiB</td></tr>
+<tr><td>1,048,576</td><td>8 MiB</td></tr>
+</table>
+</div>
+<div class="panel">
+<div class="panel-title">Rank Placement</div>
+<p>Single node</p>
+<p>2 nodes, contiguous</p>
+<p>2 nodes, interleaved</p>
+<p>4 nodes, contiguous</p>
+<p>4 nodes, interleaved</p>
+<p class="panel-subtitle">
+                            Multi-node experiments use 512 KiB chunks.
+                        </p>
+</div>
+</div><div class="three-column">
+<div class="panel benchmark-stat">
+<div class="broadcast-metric">81</div>
+<p>Benchmark configurations</p>
+</div>
+<div class="panel benchmark-stat">
+<div class="broadcast-metric">3</div>
+<p>Broadcast methods</p>
+</div>
+<div class="panel benchmark-stat">
+<div class="broadcast-metric">2,430</div>
+<p>Timed measurements</p>
+</div>
+</div></div><div aria-labelledby="tab-19-2-button" class="tab-pane" data-init="correctness-validation" hidden="" id="tab-19-2" role="tabpanel"><div class="three-column">
+<div class="panel">
+<div class="panel-title">Network Geometry</div>
+<div class="broadcast-metric">12,288</div>
+<p>Distance matrix entries verified using BFS.</p>
+<p>4,096 ordered vertex pairs checked for
+                        isomorphism.</p>
+</div>
+<div class="panel">
+<div class="panel-title">Local Testing</div>
+<p>18 broadcast schedule tests.</p>
+<p>15 unchunked broadcast tests.</p>
+<p>36 pipelined broadcast tests.</p>
+<p>Repeated broadcast calls.</p>
+</div>
+<div class="panel">
+<div class="panel-title">SeaWulf Testing</div>
+<div class="broadcast-metric validation-pass">
+                            54/54
+                        </div>
+<p>Correctness tests passed.</p>
+<p>All 81 benchmark configurations completed.</p>
+</div>
+</div><div class="panel">
+<div class="panel-title">Post-Benchmark Verification</div>
+<p>
+                        Rank placements verified ·
+                        Performance statistics independently recalculated
+                    </p>
+</div></div></div>
+<footer class="slide-footer">EXPERIMENTAL ANALYSIS / METHODOLOGY AND VALIDATION</footer>
+</section>
+
+<section class="slide" id="execution-time-table">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">EXPERIMENTAL ANALYSIS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">05 / EXECUTION TIME</div>
+<h2>Execution Time Comparison</h2>
+
+
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-22-0" aria-selected="true" id="tab-22-0-button" role="tab" tabindex="0" type="button">Required timing table</button><button aria-controls="tab-22-1" aria-selected="false" id="tab-22-1-button" role="tab" tabindex="-1" type="button">Execution time plot</button></div><div aria-labelledby="tab-22-0-button" class="tab-pane" data-init="execution-time-table" id="tab-22-0" role="tabpanel"><p class="description">
+                    Median execution time in seconds using
+                    64 MPI processes on a single compute node.
+                </p><div class="panel">
+<table class="scientific-table timing-table">
+<thead>
+<tr>
+<th>N (doubles)</th>
+<th>My Bcast 2D</th>
+<th>My Bcast 3D</th>
+<th>My Bcast HC</th>
+<th>MPI_Bcast</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10⁶</td>
+<td>0.010798</td>
+<td>0.008575</td>
+<td>0.010763</td>
+<td class="fastest-time">0.006808</td>
+</tr>
+<tr>
+<td>10⁷</td>
+<td>0.103634</td>
+<td>0.099766</td>
+<td>0.100861</td>
+<td class="fastest-time">0.081244</td>
+</tr>
+<tr>
+<td>10⁸</td>
+<td>1.040777</td>
+<td>0.957789</td>
+<td>0.972299</td>
+<td class="fastest-time">0.819409</td>
+</tr>
+</tbody>
+</table>
+<p class="panel-subtitle">
+                        Each custom broadcast median uses 50 measurements.
+                        The MPI baseline uses 150 measurements.
+                    </p>
+</div></div><div aria-labelledby="tab-22-1-button" class="tab-pane" data-init="execution-time-comparison" hidden="" id="tab-22-1" role="tabpanel"><div class="panel result-figure">
+<img alt="Execution time comparison across three network topologies" src="/assets-local/assets/figures/execution_time_dark.svg"/>
+<p class="figure-caption">
+                        Median execution time with interquartile error bars.
+                        Chunk size: 512 KiB.
+                    </p>
+</div><div class="panel result-insight">
+
+<p>
+                        Execution time increases with message size.
+                        The benefit of pipelining depends on the network topology.
+                    </p>
+</div></div></div>
+<footer class="slide-footer">EXPERIMENTAL ANALYSIS / EXECUTION TIME</footer>
+</section>
+
+<section class="slide" id="mpi-speedup">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">EXPERIMENTAL ANALYSIS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">05 / MPI SPEEDUP</div>
+<h2>Speedup Relative to MPI_Bcast</h2>
+<div class="panel result-figure">
+<img alt="Custom broadcast speedup relative to MPI_Bcast" src="/assets-local/assets/figures/speedup_dark.svg"/>
+<p class="figure-caption">
+                        Speedup greater than 1 indicates better
+                        performance than MPI_Bcast.
+                    </p>
+</div>
+<div class="panel result-insight">
+
+<p>
+                        MPI_Bcast generally performs better on a single node.
+                        However, pipelined broadcasting on the 2D torus
+                        can outperform the MPI baseline.
+                    </p>
+</div>
+</div>
+<footer class="slide-footer">EXPERIMENTAL ANALYSIS / MPI SPEEDUP</footer>
+</section>
+
+<section class="slide" id="chunk-size-sensitivity">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">EXPERIMENTAL ANALYSIS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">05 / CHUNK SIZE AND PIPELINING</div>
+<h2>Chunk Size and Pipeline Performance</h2>
+
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-25-0" aria-selected="true" id="tab-25-0-button" role="tab" tabindex="0" type="button">Chunk size</button><button aria-controls="tab-25-1" aria-selected="false" id="tab-25-1-button" role="tab" tabindex="-1" type="button">Pipeline speedup</button><button aria-controls="tab-25-2" aria-selected="false" id="tab-25-2-button" role="tab" tabindex="-1" type="button">Theory vs. experiment</button></div><div aria-labelledby="tab-25-0-button" class="tab-pane" data-init="chunk-size-sensitivity" id="tab-25-0" role="tabpanel"><div class="panel result-figure">
+<img alt="Broadcast performance across different chunk sizes" src="/assets-local/assets/figures/chunk_size_dark.svg"/>
+<p class="figure-caption">
+                        Single-node experiments with chunk sizes
+                        ranging from 32 KiB to 8 MiB.
+                    </p>
+</div><div class="panel result-insight">
+
+<p>
+                        The optimal chunk size depends on both the topology
+                        and the message size. The 2D torus benefits from
+                        intermediate chunk sizes, while the 3D torus and
+                        hypercube generally favor larger chunks.
+                    </p>
+</div></div><div aria-labelledby="tab-25-1-button" class="tab-pane" data-init="pipeline-performance" hidden="" id="tab-25-1" role="tabpanel"><div class="panel result-figure">
+<img alt="Pipeline speedup across topologies, message sizes and chunk sizes" src="/assets-local/assets/figures/pipeline_heatmap_dark.svg"/>
+<p class="figure-caption">
+                        Speedup relative to the corresponding
+                        unchunked custom broadcast.
+                    </p>
+</div><div class="panel result-insight">
+
+<p>
+                        The 2D torus benefits most consistently from
+                        pipelining. The 3D torus and hypercube exhibit
+                        limited improvements, particularly for large messages.
+                    </p>
+</div></div><div aria-labelledby="tab-25-2-button" class="tab-pane" data-init="theory-vs-experiment" hidden="" id="tab-25-2" role="tabpanel"><div class="panel">
+<table class="scientific-table theory-comparison-table">
+<thead>
+<tr>
+<th>Topology</th>
+<th>Theoretical D/L</th>
+<th>Mean Pipeline Speedup</th>
+<th>Maximum Pipeline Speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2D Torus</td>
+<td>2.000</td>
+<td class="optimal-rounds">1.250</td>
+<td class="optimal-rounds">1.602</td>
+</tr>
+<tr>
+<td>3D Torus</td>
+<td>1.000</td>
+<td>0.909</td>
+<td>1.258</td>
+</tr>
+<tr>
+<td>6D Hypercube</td>
+<td>1.000</td>
+<td>0.911</td>
+<td>1.066</td>
+</tr>
+</tbody>
+</table>
+<p class="panel-subtitle">
+                        Experimental speedups calculated relative to
+                        the corresponding unchunked broadcast
+                        across single-node configurations.
+                    </p>
+</div><p class="description">Qualitative agreement only: theoretical speedup uses sequential chunks; measured speedup uses one unchunked broadcast.</p></div></div>
+<footer class="slide-footer">EXPERIMENTAL ANALYSIS / CHUNK SIZE AND PIPELINING</footer>
+</section>
+
+<section class="slide" id="isomorphic-performance">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">EXPERIMENTAL ANALYSIS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">05 / ISOMORPHIC NETWORKS</div>
+<h2>Do Isomorphic Networks Perform Identically?</h2>
+<div class="panel result-figure">
+<img alt="Performance comparison between the 3D torus and 6D hypercube" src="/assets-local/assets/figures/topology_comparison_dark.svg"/>
+<p class="figure-caption">
+                        Execution time ratio between the 6D hypercube
+                        and 3D torus on a single compute node.
+                    </p>
+</div>
+<div class="panel result-insight">
+
+<p>
+                        The two networks exhibit similar unchunked
+                        performance for larger messages. However,
+                        graph isomorphism does not guarantee
+                        identical execution times.
+                    </p>
+</div>
+</div>
+<footer class="slide-footer">EXPERIMENTAL ANALYSIS / ISOMORPHIC NETWORKS</footer>
+</section>
+
+<section class="slide" id="physical-rank-placement">
+<header class="slide-header">
+<span class="brand">BROADCASTLAB</span>
+<span class="course">EXPERIMENTAL ANALYSIS</span>
+</header>
+<div class="scientific-content">
+<div class="eyebrow">05 / PHYSICAL RANK PLACEMENT</div>
+<h2>Physical Placement and Communication Traffic</h2>
+
+
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-28-0" aria-selected="true" id="tab-28-0-button" role="tab" tabindex="0" type="button">Rank placement</button><button aria-controls="tab-28-1" aria-selected="false" id="tab-28-1-button" role="tab" tabindex="-1" type="button">Inter-node traffic</button></div><div aria-labelledby="tab-28-0-button" class="tab-pane" data-init="physical-rank-placement" id="tab-28-0" role="tabpanel"><div class="panel result-figure">
+<img alt="Broadcast performance under different physical rank placements" src="/assets-local/assets/figures/rank_placement_dark.svg"/>
+<p class="figure-caption">
+                        100 million doubles per process.
+                        Chunk size: 512 KiB.
+                    </p>
+</div><div class="panel result-insight">
+
+<p>
+                        Contiguous rank placement generally outperforms
+                        interleaved placement. The mapping of logical
+                        network vertices to physical compute nodes
+                        significantly affects broadcast performance.
+                    </p>
+</div></div><div aria-labelledby="tab-28-1-button" class="tab-pane" data-init="inter-node-traffic" hidden="" id="tab-28-1" role="tabpanel"><div class="panel result-figure">
+<img alt="Inter-node communication across different rank placements" src="/assets-local/assets/figures/inter_node_traffic_dark.svg"/>
+<p class="figure-caption">
+                        Number of broadcast tree edges crossing
+                        physical compute nodes.
+                    </p>
+</div><div class="panel result-insight">
+
+<p>Two-node interleaved placement: 48 crossing edges (3D torus) vs. 16 (hypercube); hypercube time is 27.9% lower. Traffic is estimated, not measured by network counters.</p>
+</div></div></div>
+<footer class="slide-footer">EXPERIMENTAL ANALYSIS / PHYSICAL RANK PLACEMENT</footer>
+</section>
+
+<section class="slide" id="broadcast-race">
+
+    <header class="slide-header">
+        <span class="brand">BROADCASTLAB</span>
+        <span class="course">LIVE DEMONSTRATION</span>
+    </header>
+
+    <div class="scientific-content">
+
+        <div class="eyebrow">06 / INTERACTIVE BENCHMARK</div>
+        <h2>The Broadcast Race</h2>
+
+        <div class="panel race-configuration">
+
+            <div class="race-field">
+                <label for="race-topology">Network topology</label>
+                <select id="race-topology">
+                    <option value="torus_2d">2D Torus</option>
+                    <option value="torus_3d">3D Torus</option>
+                    <option value="hypercube" selected>Hypercube</option>
+                </select>
+            </div>
+
+            <div class="race-field">
+                <label for="race-processes">MPI processes</label>
+                <select id="race-processes">
+                    <option value="8">8</option>
+                    <option value="64">64</option>
+                </select>
+            </div>
+
+            <div class="race-field">
+                <label for="race-count">Message size (doubles)</label>
+                <select id="race-count">
+                    <option value="100000">100,000</option>
+                    <option value="1000000" selected>1,000,000</option>
+                    <option value="10000000">10,000,000</option>
+                </select>
+            </div>
+
+            <div class="race-field">
+                <label for="race-chunk">Chunk size</label>
+                <select id="race-chunk">
+                    <option value="4096">32 KiB</option>
+                    <option value="16384" selected>128 KiB</option>
+                    <option value="65536">512 KiB</option>
+                    <option value="262144">2 MiB</option>
+                </select>
+            </div>
+
+            <button id="race-run">START RACE</button>
+
+        </div>
+
+        <div class="race-status" id="race-status" role="status">
+            Ready to benchmark
+        </div>
+
+        <div class="three-column" id="race-lanes">
+
+            <div class="panel race-lane" data-method="unchunked">
+                <div class="race-method">Custom Broadcast</div>
+                <div class="panel-subtitle">Unchunked</div>
+                <div class="race-network" id="race-unchunked"></div>
+                <div class="race-track">
+                    <div class="race-progress"></div>
+                </div>
+                <div class="race-time">— ms</div>
+                <div class="race-metrics"></div>
+            </div>
+
+            <div class="panel race-lane" data-method="pipelined">
+                <div class="race-method">Custom Broadcast</div>
+                <div class="panel-subtitle">Pipelined</div>
+                <div class="race-network" id="race-pipelined"></div>
+                <div class="race-track">
+                    <div class="race-progress"></div>
+                </div>
+                <div class="race-time">— ms</div>
+                <div class="race-metrics"></div>
+            </div>
+
+            <div class="panel race-lane" data-method="mpi">
+                <div class="race-method">MPI_Bcast</div>
+                <div class="panel-subtitle">Built-in collective</div>
+                <div class="race-network" id="race-mpi"></div>
+                <div class="race-track">
+                    <div class="race-progress"></div>
+                </div>
+                <div class="race-time">— ms</div>
+                <div class="race-metrics"></div>
+            </div>
+
+        </div>
+
+        <div class="race-controls">
+            <button id="race-play" disabled>▶ Play</button>
+            <button id="race-pause" disabled>Ⅱ Pause</button>
+            <button id="race-reset" disabled>↺ Reset</button>
+        </div>
+
+        <p class="figure-caption">
+            Local MPI execution · 2 warmups · 5 timed repetitions
+            · Animated replay of measured median execution times
+        </p>
+
+    </div>
+
+    <footer class="slide-footer">
+        LIVE DEMONSTRATION / BROADCAST RACE
+    </footer>
+
+</section>
+
+<section class="slide" id="conclusions">
+
+    <header class="slide-header">
+        <span class="brand">BROADCASTLAB</span>
+        <span class="course">PARALLEL COMPUTING · PROJECT 05</span>
+    </header>
+
+    <div class="scientific-content">
+
+        <div class="eyebrow">07 / CONCLUSIONS</div>
+        <h2>Conclusions &amp; Future Work</h2>
+
+        <div class="two-column">
+
+            <div class="panel">
+                <h3>Key Findings</h3>
+
+                <ul>
+                    <li>Network geometry determines the minimum
+                        broadcast rounds.</li>
+
+                    <li>Pipelining benefits the 2D torus most
+                        consistently.</li>
+
+                    <li>Isomorphic networks do not necessarily
+                        achieve identical performance.</li>
+
+                    <li>Physical rank placement significantly
+                        affects communication costs.</li>
+                </ul>
+            </div>
+
+            <div class="panel">
+                <h3>Future Work</h3>
+                <ul>
+                    <li>Hamiltonian path-based pipelining.</li>
+
+                    <li>Analytical optimization of chunk sizes.</li>
+
+                    <li>Topology-aware physical rank optimization.</li>
+
+                    <li>Heterogeneous communication cost modeling.</li>
+
+                    <li>Application to distributed Monte Carlo
+                        portfolio pricing.</li>
+                </ul>
+            </div>
+
+        </div>
+
+    </div>
+
+    <footer class="slide-footer">
+        CONCLUSIONS / FUTURE WORK
+    </footer>
+
+</section>
+
+<section class="slide" id="closing">
+
+    <canvas id="closing-canvas"></canvas>
+
+    <header class="slide-header">
+        <span class="brand">BROADCASTLAB</span>
+        <span class="course">
+            PARALLEL COMPUTING · PROJECT 05
+        </span>
+    </header>
+
+    <div class="closing-content">
+        <h1>Thank you!</h1>
+        <div class="closing-divider"></div>
+        <p>Questions?</p>
+    </div>
+
+    <div class="closing-topologies">
+        <span class="closing-2d">● 2D Torus</span>
+        <span class="closing-3d">● 3D Torus</span>
+        <span class="closing-hc">● 6D Hypercube</span>
+    </div>
+
+</section>
+
+<nav class="navigation">
+<button aria-label="Previous slide" id="prev-btn">‹</button>
+<span id="page-indicator">01 / 18</span>
+<button aria-label="Next slide" id="next-btn">›</button>
+<button aria-label="Toggle fullscreen" id="fullscreen-btn" title="Toggle fullscreen (F)">⛶</button>
+</nav>
+</main>
+</body>
+</html>

@@ -1,0 +1,4 @@
+topology,num_vertices,degree,diameter,average_distance
+torus_2d,64,4,8,4.063492063492
+torus_3d,64,6,6,3.047619047619
+hypercube,64,6,6,3.047619047619

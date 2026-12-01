@@ -1,0 +1,1075 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,float,hyperref}
+\title{\textbf{BroadcastLab}\\[0.3cm]\large Broadcasting on Three 64-Node Networks}
+\author{Siddharth Gupte\\Department of Applied Mathematics and Statistics\\Stony Brook University}
+\date{\today}
+\begin{document}
+\maketitle
+\begin{center}
+Parallel Computing: Project 5\\Problem 5.3
+\end{center}
+\begin{abstract}
+
+This project studies broadcasting on three 64-node
+networks: an $8\times8$ torus, a $4\times4\times4$
+torus and a six-dimensional hypercube. We compute
+their graph properties, establish the isomorphism
+between the 3D torus and hypercube, and implement
+topology-aware broadcast algorithms using MPI.
+Experiments on SeaWulf compare the custom algorithms
+with MPI\_Bcast and examine the effects of chunking,
+pipelining and physical rank placement. On a single
+node, pipelining is most effective on the 2D torus,
+achieving a maximum speedup of 1.602 relative to
+unchunked broadcasting. The results also demonstrate
+that isomorphic networks can exhibit different
+communication performance due to physical rank
+placement.
+
+\end{abstract}
+\tableofcontents
+\newpage
+\section{Introduction}
+\label{sec:introduction}
+Broadcasting distributes data from one process to all other processes. In this project, we study broadcasting on three networks of 64 processes: an $8\times8$ torus, a $4\times4\times4$ torus and a six-dimensional hypercube. We develop one broadcast algorithm for each network using MPI point-to-point communication. We then study whether splitting large messages into chunks improves performance, compare our implementations with \texttt{MPI\_Bcast()}, and examine the effect of physical rank placement.
+
+\section{Mathematical Foundations}
+\label{sec:foundations}
+\subsection{Communication Network Model}
+\label{subsec:network_model}
+We represent each network by a graph $G=(V,E)$, where the vertices are MPI processes and the edges are allowed direct communication links. Let $P=64$ be the number of processes. The degree of a vertex is its number of neighbors. The distance $d(u,v)$ is the minimum number of edges needed to travel from $u$ to $v$.
+
+The adjacency matrix $A$ and distance matrix $\mathcal D$ are both $64\times64$ matrices, with entries
+\[
+ A_{uv}=\begin{cases}1,&u,v\text{ are neighbors},\\0,&\text{otherwise},\end{cases}
+ \qquad \mathcal D_{uv}=d(u,v).
+\]
+The degree, diameter and average distance are calculated as
+\[
+ \deg(u)=\sum_v A_{uv},\qquad \operatorname{diam}(G)=\max_{u,v}\mathcal D_{uv},
+\]
+\[
+ \overline d=\frac{1}{P(P-1)}\sum_u\sum_{v\ne u}\mathcal D_{uv}.
+\]
+The average excludes distances from a vertex to itself. In all three networks, every vertex has the same distribution of distances to the other vertices, so the average can also be calculated from row zero of $\mathcal D$ by dividing its sum by 63.
+
+\subsection{Two-Dimensional Torus}
+\label{subsec:2d_torus}
+The coordinates are $(x,y)$ with $0\le x,y<8$. We assign rank $r=8x+y$, so $x=\lfloor r/8\rfloor$ and $y=r\bmod 8$. Each vertex has four neighbors, obtained by adding or subtracting one in either coordinate, with wraparound at the boundaries. There are $64\cdot4/2=128$ edges.
+
+For two vertices $u$ and $v$, let $\Delta_x=|u_x-v_x|$ and $\Delta_y=|u_y-v_y|$. Their distance is
+\[
+ d(u,v)=\min(\Delta_x,8-\Delta_x)+\min(\Delta_y,8-\Delta_y).
+\]
+The largest distance is $4+4=8$. Along one coordinate, the distances from zero are $0,1,2,3,4,3,2,1$, whose sum is 16. Therefore,
+\[
+ \overline d_{\mathrm{2D}}=\frac{2\cdot8\cdot16}{63}=\frac{256}{63}\approx4.06349.
+\]
+
+\subsection{Three-Dimensional Torus}
+\label{subsec:3d_torus}
+The coordinates are $(x,y,z)$ with each coordinate between 0 and 3. The rank is $r=16x+4y+z$, with inverse mapping
+\[
+ x=\lfloor r/16\rfloor,\quad y=\lfloor r/4\rfloor\bmod4,\quad z=r\bmod4.
+\]
+Each vertex has six neighbors, obtained by adding or subtracting one in any coordinate modulo four. The network has $64\cdot6/2=192$ edges. The distance is
+\[
+ d(u,v)=\sum_{i\in\{x,y,z\}}\min(\Delta_i,4-\Delta_i),\qquad \Delta_i=|u_i-v_i|.
+\]
+The diameter is $2+2+2=6$. The distances along one coordinate are $0,1,2,1$, with sum 4. Thus,
+\[
+ \overline d_{\mathrm{3D}}=\frac{3\cdot16\cdot4}{63}=\frac{192}{63}\approx3.04762.
+\]
+
+\subsection{Six-Dimensional Hypercube}
+\label{subsec:hypercube}
+Each rank from 0 to 63 is represented by six binary digits. Two ranks are neighbors if they differ in exactly one bit. The six neighbors of rank $r$ are $r\oplus 2^i$, for $i=0,\ldots,5$, where $\oplus$ denotes bitwise XOR. There are 192 edges.
+
+The distance between two ranks is the number of bits in which they differ:
+\[
+ d(u,v)=\operatorname{popcount}(u\oplus v).
+\]
+The maximum distance is six. For each of the six bit positions, 32 ranks differ from rank zero in that position. Hence,
+\[
+ \overline d_{\mathrm{HC}}=\frac{6\cdot32}{63}=\frac{192}{63}\approx3.04762.
+\]
+
+\subsection{Comparative Analysis of Network Topologies}
+\label{subsec:topology_comparison}
+\begin{table}[H]\centering
+\begin{tabular}{lccc}\toprule
+Property & 2D torus & 3D torus & Hypercube\\\midrule
+Vertices &64&64&64\\
+Edges &128&192&192\\
+Degree &4&6&6\\
+Diameter &8&6&6\\
+Average distance &4.06349&3.04762&3.04762\\\bottomrule
+\end{tabular}
+\caption{Calculated properties of the three networks.}\label{tab:topology_comparison}
+\end{table}
+The 3D torus and hypercube have the same graph structure after relabeling their vertices. To see this, map each coordinate of the 3D torus to two bits using
+\[
+ g(0)=00,\quad g(1)=01,\quad g(2)=11,\quad g(3)=10.
+\]
+Define $\phi(x,y,z)=g(x)\Vert g(y)\Vert g(z)$, where $\Vert$ means joining the binary strings. For example, $(1,2,3)$ maps to $011110$. Each of the 64 coordinate triples maps to a different six-bit string, so the mapping is a bijection. Moving one step in any torus coordinate changes exactly one bit, including the wraparound from 3 to 0. Conversely, changing one bit corresponds to moving one step in the associated coordinate. Thus $\phi$ preserves edges in both directions, proving that the networks are isomorphic.
+
+\section{Broadcast Theory}
+\label{sec:broadcast_theory}
+\subsection{Mathematical Formulation}
+Rank zero initially holds an array of $N$ doubles. After broadcasting, every rank must hold the same array. Our custom algorithms send data only between neighboring ranks in the selected graph.
+\subsection{Communication Model and Assumptions}
+For the theoretical analysis, we divide communication into rounds. A process can send to at most one neighbor in a round and can forward newly received data starting in the next round. For pipelining, we allow a process to send and receive different chunks simultaneously. These rounds describe communication dependencies; they do not require a global MPI barrier after every round.
+\subsection{Theoretical Lower Bounds}
+\textbf{Diameter bound.} Data can move at most one edge per round. The farthest vertex from rank zero therefore needs at least $\max_v d(0,v)$ rounds. In these three networks this maximum equals the diameter, giving lower bounds of 8, 6 and 6 rounds respectively.
+
+\textbf{Doubling bound.} Let $n_t$ be the number of informed processes after round $t$. Initially $n_0=1$. Since each informed process can send to at most one new process per round, $n_{t+1}\le 2n_t$. Repeated application gives $n_t\le2^t$. To reach all 64 processes, $2^t\ge64$, so $t\ge\log_2 64=6$.
+
+Combining both bounds, the minimum possible round counts are bounded below by 8, 6 and 6 for the three networks.
+\subsection{Algorithmic Optimality}
+Every non-root process must receive the array at least once, so at least 63 full-message transmissions are required. A broadcast tree sends the array once to each non-root process and reaches this bound. If a schedule also reaches the round lower bound, it is optimal in these two measures. This does not necessarily mean that it has the lowest measured execution time.
+
+\section{Topology-Aware Broadcast Algorithms}
+\label{sec:algorithms}
+\subsection{Broadcasting on the Two-Dimensional Torus}
+\label{subsec:broadcast_2d}
+We first broadcast along the $x$ direction with $y=0$, then along the $y$ direction from each of the eight informed processes. For either direction, an eight-node ring uses the following schedule, with coordinates measured from the starting vertex:
+\begin{table}[H]\centering
+\begin{tabular}{cl}\toprule Round & Sends\\\midrule
+1 &$0\to1$\\
+2 &$1\to2,\ 0\to7$\\
+3 &$2\to3,\ 7\to6$\\
+4 &$3\to4,\ 6\to5$\\\bottomrule
+\end{tabular}\caption{Broadcast schedule on an eight-node ring.}
+\end{table}
+The first direction takes four rounds and seven transmissions. The eight rings in the second direction can operate concurrently because they contain different processes. This takes another four rounds and $8\cdot7$ transmissions. The entire network is reached in eight rounds with 63 transmissions. Every non-root process receives the array once, and all sends follow torus edges.
+\subsection{Broadcasting on the Three-Dimensional Torus}
+\label{subsec:broadcast_3d}
+We use the same idea in three directions, in the order $x$, $y$, $z$. A four-node ring is informed in two rounds: first $0\to1$, then $0\to3$ and $1\to2$. The three stages are:
+\begin{table}[H]\centering
+\begin{tabular}{lrrr}\toprule Direction & Rings & Rounds & Transmissions\\\midrule
+$x$ &1&2&3\\
+$y$ &4&2&12\\
+$z$ &16&2&48\\\midrule
+Total &&6&63\\\bottomrule
+\end{tabular}\caption{Broadcast stages on the 3D torus.}
+\end{table}
+After the first stage, four processes have the array. After the second, 16 have it, and after the third, all 64 have it. Each ring uses neighboring vertices, and every non-root process receives the array exactly once.
+\subsection{Broadcasting on the Six-Dimensional Hypercube}
+\label{subsec:broadcast_hypercube}
+We use recursive doubling. In each round, every informed rank $r$ sends to $r\oplus 2^i$, where $i$ is a bit position not used in earlier rounds. To match the 3D torus schedule under the mapping in Section~\ref{subsec:topology_comparison}, we use bit positions $4,5,2,3,0,1$ in that order. For instance, the first round sends from rank 0 to rank 16.
+
+Before each round, all informed ranks have zero in the selected bit position. Flipping that bit reaches a distinct, previously uninformed rank. Thus the number of informed ranks doubles in each round, reaching 64 after six rounds. All transmissions follow hypercube edges, and the total is $1+2+4+8+16+32=63$.
+\subsection{Comparative Complexity Analysis}
+\label{subsec:complexity_comparison}
+Let $m$ be the array size in bytes. The following table summarizes the unchunked schedules.
+\begin{table}[H]\centering
+\begin{tabular}{lccc}\toprule &2D torus&3D torus&Hypercube\\\midrule
+Rounds &8&6&6\\
+Transmissions &63&63&63\\
+Total payload sent &$63m$&$63m$&$63m$\\\bottomrule
+\end{tabular}\caption{Communication requirements of the three algorithms.}\label{tab:broadcast_complexity}
+\end{table}
+All three schedules attain the lower bounds from Section~\ref{sec:broadcast_theory}.
+
+\section{Communication Cost Analysis}
+\label{sec:communication_cost}
+\subsection{Latency-Bandwidth Model}
+We approximate the time to send $m$ bytes by $\alpha+\beta m$, where $\alpha$ is the startup time and $\beta$ is the time per byte (the inverse of bandwidth).
+\subsection{Critical Path Analysis}
+If a broadcast takes $D$ rounds, and simultaneous transmissions have equal costs and do not interfere, its estimated time is $D(\alpha+\beta m)$. The total number of transmissions is not the same as the number of rounds because several processes can communicate at once.
+\subsection{Theoretical Broadcast Completion Times}
+The estimated times for the three networks are
+\[
+ T_{\mathrm{2D}}=8(\alpha+\beta m),\qquad
+ T_{\mathrm{3D}}=T_{\mathrm{HC}}=6(\alpha+\beta m).
+\]
+Under these assumptions, the 3D torus and hypercube should take 25\% less time than the 2D torus.
+\subsection{Limitations of the Theoretical Model}
+Actual communication times depend on whether ranks are on the same compute node or different nodes. Network contention, MPI overhead and memory transfers can also affect performance. The model gives a reference for interpreting results rather than an exact prediction.
+
+\section{Chunking and Pipelining}
+\label{sec:pipelining}
+\subsection{Mathematical Formulation}
+We divide the array into chunks of at most $q$ doubles. The number of chunks is $K=\lceil N/q\rceil$. Each chunk is sent along the same broadcast tree as the original array. A process can forward a received chunk without waiting for the remaining chunks. The number of transmissions becomes $63K$, but the total payload remains $63m$ bytes.
+\subsection{Pipeline Performance Model}
+On a simple path of $D$ links, the first chunk takes $D$ steps to reach the last process. With simultaneous sending and receiving, each subsequent equal-sized chunk takes one additional step. For chunks of $c$ bytes, the ideal time is
+\[
+ T_{\mathrm{path}}=(D+K-1)(\alpha+\beta c).
+\]
+Our broadcast trees have branches, so this path formula cannot be applied directly to the full network. A process with several children must send each chunk to every child. This limits the amount of overlap possible.
+\subsection{Optimal Chunk Size}
+Small chunks allow earlier forwarding but require
+more messages and startup overhead. Large chunks
+reduce startup overhead but limit overlap. We tested
+five chunk sizes to identify the fastest measured
+choice for each message size and network.
+
+\subsection{Topology-Specific Pipelining Strategies}
+
+We retain the original broadcast tree and the order of
+its outgoing edges. Each process receives a chunk from
+its parent and forwards it to its children consecutively,
+without waiting for a global synchronization.
+
+Let $b_v$ denote the number of children of vertex $v$.
+For the first chunk, define $R(0)=0$. If $w_j$ is the
+$j$-th child of vertex $v$, then
+\[
+R(w_j)=R(v)+j,\qquad j=1,\ldots,b_v.
+\]
+
+This schedule removes unnecessary waiting between
+successive sends. Since children are ordered by their
+original communication rounds, the resulting completion
+round cannot exceed that of the original schedule.
+The lower bounds established earlier therefore imply
+that the completion round remains $D=8,6,6$ for the
+three networks, respectively.
+
+A sufficient interval between successive chunks is
+\[
+L=\max\left\{b_0,\max_{v\ne0}(1+b_v)\right\}.
+\]
+
+This accounts for both reception and forwarding at
+each non-root process, even without simultaneous
+sending and receiving. The resulting values are
+$L=4,6,6$, respectively.
+
+For $K$ equal-sized chunks of $c$ bytes, the ideal
+pipeline completion time is
+\[
+T_{\mathrm{pipe}}
+=\left[D+(K-1)L\right](\alpha+\beta c).
+\]
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lccc}
+		\toprule
+		Network & $D$ & $L$ & Pipeline rounds \\
+		\midrule
+		2D torus  & 8 & 4 & $8+4(K-1)$ \\
+		3D torus  & 6 & 6 & $6+6(K-1)$ \\
+		Hypercube & 6 & 6 & $6+6(K-1)$ \\
+		\bottomrule
+	\end{tabular}
+	\caption{Ideal periodic pipeline schedules.}
+	\label{tab:pipeline_rounds}
+\end{table}
+
+These expressions describe an ideal communication
+schedule. The MPI implementation does not explicitly
+enforce communication rounds or fixed intervals
+between chunks.
+
+\section{Parallel Implementation}
+\label{sec:implementation}
+\subsection{MPI Graph Communicators}
+
+Each network is represented in C++ using a structure containing
+the number of vertices and the neighbor list of each vertex.
+The adjacency matrices are constructed from these neighbor lists,
+while the distance matrices are calculated using the formulas
+in Section~\ref{sec:foundations}.
+
+The neighbor lists are converted into the index and edge arrays
+required by \texttt{MPI\_Graph\_create()}. The index array stores
+the cumulative number of neighbor entries, and the edge array
+contains the corresponding neighbor ranks. Rank reordering is
+disabled to preserve the chosen vertex numbering.
+
+The graph communicator is created only when the number of MPI
+processes matches the number of vertices in the network.
+
+The adjacency matrices, distance matrices and calculated graph
+properties are exported as CSV files to the
+\texttt{results/topology/} directory. A separate executable
+generates these files without requiring MPI execution.
+% Add matrix output filenames and actual implementation details after testing.
+
+\subsection{Implementation of \texttt{My\_Bcast()}}
+
+The implementation uses a precomputed broadcast
+schedule containing each rank's parent and ordered
+list of children.
+
+Two functions are implemented: \texttt{my\_bcast()}
+for full-array broadcasting and
+\texttt{my\_bcast\_pipelined()} for chunked broadcasting.
+
+Both functions use \texttt{MPI\_Isend()} and
+\texttt{MPI\_Irecv()} for data transmission, with
+\texttt{MPI\_Wait()} for request completion.
+
+\subsection{Blocking and Nonblocking Communication}
+
+Each rank completes its receive before forwarding
+the data. Matching sends and receives use consistent
+source, destination, communicator and tag values.
+
+Communication requests are completed using
+\texttt{MPI\_Wait()}. The communication order does
+not rely on MPI buffering for correctness.
+
+No global barrier is required between broadcast
+stages.
+
+\subsection{Buffer Management and Synchronization}
+For chunk $i$, starting at zero, the array offset is $iq$ and the element count is $\min(q,N-iq)$. This handles a partial final chunk. Send buffers must not be modified before their requests complete, and receive buffers must not be accessed before completion. All requests must finish before the function returns.
+
+The pipelined implementation operates directly on portions
+of the original message buffer using pointer offsets.
+No additional message buffers are allocated.
+
+Each process completes the reception of a chunk before
+forwarding it to its children. Sends to children are
+performed sequentially, and each MPI request is completed
+before the next communication operation begins.
+
+No global barrier is introduced between chunks. Different
+processes can therefore communicate different chunks
+concurrently.
+
+\subsection{Correctness Verification}
+The adjacency matrices of all three networks were checked for
+symmetry, zero diagonal entries, binary entries and the expected
+vertex degrees.
+
+The distance matrices were independently calculated using
+breadth-first search on the neighbor lists. All 12,288 entries
+across the three distance matrices agreed with the distances
+obtained from the mathematical formulas.
+
+The computed degree, diameter and average distance of each
+network agreed with the theoretical values presented in
+Table~\ref{tab:topology_comparison}.
+
+The Gray-code mapping between the 3D torus and the
+six-dimensional hypercube was verified computationally.
+Both directions of the mapping were tested for all 64 vertices.
+Adjacency and distance preservation were also verified for
+all 4,096 ordered vertex pairs.
+
+The MPI graph communicator was tested locally using a
+three-dimensional hypercube with eight MPI processes.
+All processes reported the correct graph dimensions, ranks,
+degrees and neighbor lists. Communicator release was also
+verified.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lc}
+		\toprule
+		Test & Result \\
+		\midrule
+		Adjacency matrix verification & Passed \\
+		Distance matrix verification using BFS & Passed \\
+		Graph properties & Passed \\
+		Gray-code bijectivity & Passed \\
+		Adjacency preservation & Passed \\
+		Distance preservation & Passed \\
+		Local MPI graph communicator & Passed \\
+		\bottomrule
+	\end{tabular}
+	\caption{Correctness tests for network construction.}
+	\label{tab:topology_correctness}
+\end{table}
+
+The broadcast schedules were constructed and tested independently
+of MPI communication. The torus schedules reuse a common
+bidirectional ring schedule, while the hypercube schedule uses
+XOR-based recursive doubling.
+
+The schedule tests verified that every transmission follows a
+valid network edge, every non-root vertex receives the message
+exactly once, and each parent receives the message before
+forwarding it. We also checked the ordering of children and
+the one-port sending constraint.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lrrr}
+		\toprule
+		Network & Vertices & Transmissions & Rounds \\
+		\midrule
+		2D Torus & 64 & 63 & 8 \\
+		3D Torus & 64 & 63 & 6 \\
+		Hypercube & 64 & 63 & 6 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Verified broadcast schedule properties.}
+\end{table}
+
+All 18 schedule tests passed, including tests on smaller
+network configurations. The parent assignments, receive
+rounds and ordered children of the 3D torus and hypercube
+were also found to agree under the Gray-code mapping.
+These tests verify the schedules independently of the
+actual MPI communication.
+
+The unchunked broadcast implementation was tested locally
+using a $3\times3$ torus, a $3\times3\times3$ torus,
+and a three-dimensional hypercube.
+
+For each network, messages containing 1, 10, 1000,
+100000, and 1000000 double-precision values were
+broadcast using both the custom implementation and
+MPI\_Bcast().
+
+All 15 tests passed. Every process received the original
+message, and the results agreed exactly with MPI\_Bcast().
+The torus tests used oversubscription and were intended
+only to verify correctness, not performance.
+
+The pipelined broadcast implementation was tested using
+the same three local network configurations. For each
+network, 12 combinations of message and chunk sizes
+were considered.
+
+These tests included single-element messages, chunk sizes
+larger than the message, evenly divided messages, and
+messages with partially filled final chunks.
+
+All 36 tests passed. Every process received the correct
+message, and the results agreed exactly with both the
+unchunked implementation and MPI\_Bcast().
+
+Both broadcast implementations were additionally tested
+using ten consecutive broadcasts with distinct messages,
+reusing the same buffer and communicator without
+intermediate barriers. All tests passed on the three
+local network configurations.
+
+Following a review of MPI request management, buffer
+boundaries, communication ordering and input validation,
+the project was rebuilt and all local regression tests
+were successfully repeated.
+
+The benchmarking infrastructure was tested locally
+using a $3\times3$ torus, a $3\times3\times3$ torus
+and a three-dimensional hypercube.
+
+Each network was benchmarked with $10^6$ doubles
+and chunk sizes of 4096, 16384 and 65536 doubles.
+All nine benchmark executions completed successfully,
+producing 270 timing measurements and 27 statistical
+summaries.
+
+CSV generation, append behavior, benchmark identifiers
+and rank-to-host mapping were verified. The exported
+data were also successfully processed using Gnuplot.
+
+These experiments validated the benchmarking infrastructure
+before conducting full-scale experiments on SeaWulf.
+
+Full-scale correctness tests were conducted using 64 MPI
+processes for all three network topologies. Each broadcast
+method was tested twice for each message size
+($10^6$, $10^7$ and $10^8$ doubles). The pipelined
+implementation used a chunk size of 65536 doubles.
+
+Every element of the received array was checked against
+its expected value on every process.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lrr}
+		\toprule
+		Broadcast method & Tests & Passed \\
+		\midrule
+		MPI\_Bcast & 18 & 18 \\
+		Unchunked My\_Bcast & 18 & 18 \\
+		Pipelined My\_Bcast & 18 & 18 \\
+		\midrule
+		Total & 54 & 54 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Full-scale broadcast correctness tests on SeaWulf.}
+	\label{tab:full_correctness}
+\end{table}
+
+All 81 benchmark configurations also completed successfully.
+The exported timing statistics were independently recalculated
+from the raw measurements, and all recorded rank placements
+were verified.
+
+% Add broadcast schedule and communication test results.
+% Record actual test outcomes here.
+
+\section{Experimental Methodology}
+\label{sec:methodology}
+\subsection{Hardware and Software Environment}
+The implementation was developed and tested locally on Fedora
+Linux using C++20, GCC 16.2.1, Open MPI 5.0.9 and CMake 4.3.0.
+
+Full-scale experiments were conducted on the SeaWulf computing
+cluster at Stony Brook University using the short-96core
+partition. Each allocated compute node contained two
+48-core processors and approximately 252 GiB of memory.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{ll}
+		\toprule
+		Component & Specification \\
+		\midrule
+		Operating system & Rocky Linux 9.8 \\
+		Programming language & C++20 \\
+		Compiler & GCC 13.2.0 \\
+		MPI implementation & Open MPI 4.1.6 \\
+		Build system & CMake 3.31.8 \\
+		Job scheduler & Slurm 21.08.8 \\
+		Physical cores per node & 96 \\
+		MPI processes & 64 \\
+		Compute nodes used & 1, 2 and 4 \\
+		Process binding & Physical cores \\
+		\bottomrule
+	\end{tabular}
+	\caption{SeaWulf experimental environment.}
+	\label{tab:hardware_environment}
+\end{table}
+
+All performance experiments used Release builds and
+exclusive compute-node allocations. MPI processes were
+bound to physical cores to reduce interference from
+process migration.
+
+\subsection{Benchmarking Protocol}
+
+The benchmarking executable compares three methods:
+\texttt{MPI\_Bcast()}, unchunked broadcasting and
+pipelined broadcasting. All three use the same graph
+communicator, message buffer and physical rank placement.
+
+Each method performs three warm-up runs followed by
+ten measured repetitions. Before each run, processes
+synchronize using \texttt{MPI\_Barrier()}.
+
+Elapsed time is measured locally using
+\texttt{MPI\_Wtime()}. The reported execution time
+for repetition $i$ is
+\[
+T_i=\max_{0\leq r<P}
+\left(t_{r,i}^{\mathrm{end}}
+-t_{r,i}^{\mathrm{start}}\right).
+\]
+
+The maximum is obtained using \texttt{MPI\_Reduce()}
+with \texttt{MPI\_MAX}. Buffer initialization,
+communicator construction, synchronization, timing
+reductions and file operations are excluded from
+the timed region.
+
+The median is used as the primary timing statistic.
+The mean, sample standard deviation and interquartile
+range are also recorded.
+
+Individual measurements and statistical summaries
+are exported to separate CSV files. Each benchmark
+execution is assigned a unique identifier.
+
+\subsection{Message and Chunk Sizes}
+The experiments used array sizes of $N=10^6,10^7,10^8$
+doubles, corresponding to 8, 80 and 800 MB per rank.
+The largest array required 51.2 GB across 64 ranks,
+excluding additional memory overhead.
+
+Five chunk sizes were tested for pipelined broadcasting.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{rr}
+		\toprule
+		Chunk size (doubles) & Chunk size (KiB) \\
+		\midrule
+		4096    & 32 \\
+		16384   & 128 \\
+		65536   & 512 \\
+		262144  & 2048 \\
+		1048576 & 8192 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Chunk sizes used in the experiments.}
+	\label{tab:chunk_sizes}
+\end{table}
+
+All five chunk sizes were tested on a single compute node.
+Multi-node experiments used a fixed chunk size of 65536
+doubles (512 KiB) to isolate the effect of rank placement.
+
+\subsection{Physical Rank Placement}
+
+Logical topology determines the communication edges,
+while physical rank placement determines which compute
+nodes and cores host the MPI processes.
+
+Five physical rank placements were tested using 64 MPI
+processes.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lrr}
+		\toprule
+		Placement & Nodes & Ranks per node \\
+		\midrule
+		Single node        & 1 & 64 \\
+		2-node contiguous  & 2 & 32 \\
+		2-node interleaved & 2 & 32 \\
+		4-node contiguous  & 4 & 16 \\
+		4-node interleaved & 4 & 16 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Physical rank placements used on SeaWulf.}
+	\label{tab:rank_placements}
+\end{table}
+
+Contiguous placement assigns consecutive ranks to the
+same compute node. Interleaved placement distributes
+consecutive ranks across different nodes in a cyclic manner.
+
+Placement was controlled through the MPI launcher.
+The hostname of each rank was recorded using
+\texttt{MPI\_Get\_processor\_name()} and collected using
+\texttt{MPI\_Gather()}.
+
+The recorded mappings were verified for all benchmark
+configurations. Inter-node transmission counts were
+calculated by comparing the hostnames of the parent
+and child ranks in each broadcast tree.
+
+In total, 81 benchmark configurations were executed,
+including 45 single-node and 36 multi-node configurations.
+With three broadcast methods and ten timed repetitions
+per method, 2430 execution times were recorded.
+
+\subsection{Performance Metrics}
+
+Let $\widetilde{T}$ denote the median execution time.
+We measure performance relative to the MPI baseline as
+\[
+S_{\mathrm{MPI}}=
+\frac{\widetilde{T}_{\mathrm{MPI}}}
+{\widetilde{T}_{\mathrm{My}}}.
+\]
+
+The improvement due to pipelining is measured by
+\[
+S_{\mathrm{chunk}}=
+\frac{\widetilde{T}_{\mathrm{unchunked}}}
+{\widetilde{T}_{\mathrm{pipelined}}}.
+\]
+
+Values greater than one indicate a performance
+improvement.
+
+Effective broadcast bandwidth is calculated as
+\[
+B_{\mathrm{eff}}=
+\frac{8N}{10^9\widetilde{T}}
+\quad \text{GB/s}.
+\]
+
+This measures the useful message size divided by
+the broadcast execution time, rather than aggregate
+physical network throughput.
+
+Timing variability is measured using the sample
+standard deviation and interquartile range,
+\[
+s=\sqrt{\frac{1}{n-1}
+	\sum_{i=1}^{n}(T_i-\overline{T})^2},
+\qquad
+\mathrm{IQR}=Q_{0.75}-Q_{0.25}.
+\]
+
+\subsection{Experimental Hypotheses}
+We expect the 3D torus and hypercube to have similar times when corresponding ranks have comparable communication costs. Their smaller round counts may give them an advantage over the 2D torus. Chunking may help large messages, especially on the 2D torus, but extra startup costs and branching may offset the benefit. Physical rank placement may explain timing differences between the isomorphic networks.
+
+\section{Results and Discussion}
+\label{sec:results}
+\subsection{Unchunked Broadcast Performance}
+
+Table~\ref{tab:required_timings} presents the execution
+times for unchunked broadcasting on all three networks
+using 64 MPI processes on a single compute node.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{rcccc}
+		\toprule
+		$N$ & My\_Bcast 2D & My\_Bcast 3D
+		& My\_Bcast HC & MPI\_Bcast \\
+		\midrule
+		$10^6$ & 0.010798 & 0.008575 & 0.010763 & 0.006808 \\
+		$10^7$ & 0.103634 & 0.099766 & 0.100861 & 0.081244 \\
+		$10^8$ & 1.040777 & 0.957789 & 0.972299 & 0.819409 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Median broadcast execution times in seconds
+		using 64 MPI processes on a single node.}
+	\label{tab:required_timings}
+\end{table}
+
+Since chunk size does not affect unchunked broadcasting,
+measurements from all five chunk-size configurations
+were pooled. Each custom broadcast time is the median
+of 50 measurements. The MPI baseline is the median of
+150 measurements across the three topologies.
+
+Execution time increases approximately proportionally
+with message size. The 3D torus and hypercube have
+similar execution times for larger messages, while
+the 2D torus is slightly slower. MPI\_Bcast outperforms
+all three unchunked implementations.
+
+\subsection{Chunked Broadcast Performance}
+
+Table~\ref{tab:best_pipeline} presents the lowest observed
+median execution time for pipelined broadcasting across
+the five tested chunk sizes on a single node.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lrrr}
+		\toprule
+		Topology & $N$ & Chunk (KiB) & Time (s) \\
+		\midrule
+		2D torus & $10^6$ & 512  & 0.006714 \\
+		& $10^7$ & 512  & 0.078126 \\
+		& $10^8$ & 2048 & 0.811032 \\
+		\midrule
+		3D torus & $10^6$ & 8192 & 0.008141 \\
+		& $10^7$ & 2048 & 0.088660 \\
+		& $10^8$ & 8192 & 0.996361 \\
+		\midrule
+		Hypercube & $10^6$ & 2048 & 0.009859 \\
+		& $10^7$ & 8192 & 0.095885 \\
+		& $10^8$ & 2048 & 0.979252 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Best observed pipelined broadcast times
+		for each topology and message size.}
+	\label{tab:best_pipeline}
+\end{table}
+
+Pipelining was most effective on the 2D torus.
+Compared with unchunked broadcasting within matched
+benchmark configurations, pipelining improved performance
+in 13 of 15 configurations for the 2D torus, 6 of 15
+for the 3D torus and 4 of 15 for the hypercube.
+
+Across the single-node experiments, the largest
+observed pipeline speedup was 1.602 on the 2D torus,
+corresponding to a 37.6\% reduction in execution time.
+
+\subsection{Comparison with \texttt{MPI\_Bcast()}}
+
+Figure~\ref{fig:execution_time} compares all three
+broadcast methods using a fixed chunk size of 512 KiB.
+The error bars represent the first and third quartiles
+of the ten timed repetitions.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/execution_time.pdf}
+	\caption{Broadcast execution times on a single node.}
+	\label{fig:execution_time}
+\end{figure}
+
+Figure~\ref{fig:mpi_speedup} shows the speedup relative
+to MPI\_Bcast under the same configurations.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/speedup.pdf}
+	\caption{Speedup relative to MPI\_Bcast using
+		512 KiB chunks.}
+	\label{fig:mpi_speedup}
+\end{figure}
+
+Across the 45 single-node benchmark configurations,
+unchunked broadcasting did not outperform MPI\_Bcast.
+Pipelined broadcasting achieved a speedup greater than
+one in four configurations, all involving the 2D torus.
+
+The largest observed speedup relative to MPI\_Bcast
+was 1.067, obtained for $N=10^7$ with 512 KiB chunks.
+Although the custom implementation can outperform
+MPI\_Bcast in certain configurations, MPI\_Bcast
+generally performs better on a single node.
+
+\subsection{Effect of Chunk Size}
+
+Figure~\ref{fig:chunk_size} shows how pipelined broadcast
+performance changes with chunk size.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/chunk_size.pdf}
+	\caption{Effect of chunk size on pipelined broadcast
+		performance. Error bars represent interquartile ranges.}
+	\label{fig:chunk_size}
+\end{figure}
+
+Small chunks increase the number of messages and
+communication overhead. Large chunks reduce the
+opportunities for pipelining. The best balance depends
+on the topology and message size.
+
+For the 2D torus, intermediate chunk sizes generally
+performed best. The 3D torus and hypercube generally
+benefited from larger chunks. For the 3D torus with
+$N=10^6$, the best tested chunk size exceeded the
+message size, resulting in a single chunk.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/pipeline_heatmap.pdf}
+	\caption{Pipeline speedup relative to unchunked
+		broadcasting. Values above one indicate improvement.}
+	\label{fig:pipeline_heatmap}
+\end{figure}
+
+Figure~\ref{fig:pipeline_heatmap} shows that neither
+the 3D torus nor the hypercube benefited from pipelining
+at $N=10^8$ for any tested chunk size on a single node.
+
+Overall, chunking can improve broadcast performance,
+but its effectiveness depends on the network topology
+and the selected chunk size. No single chunk size was
+optimal across all configurations.
+
+\subsection{Effect of Physical Rank Placement}
+
+Although the 3D torus and hypercube are isomorphic,
+their measured broadcast times are not always identical.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/topology_comparison.pdf}
+	\caption{Ratio of hypercube to 3D torus execution
+		times on a single node.}
+	\label{fig:topology_comparison}
+\end{figure}
+
+Figure~\ref{fig:topology_comparison} shows that unchunked
+broadcast times are similar for larger messages.
+However, greater differences are observed for smaller
+messages and pipelined broadcasting.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/rank_placement.pdf}
+	\caption{Effect of physical rank placement on
+		broadcast execution time for $N=10^8$.}
+	\label{fig:rank_placement}
+\end{figure}
+
+Contiguous rank placement generally performs better
+than interleaved placement. To understand this difference,
+we counted the broadcast tree edges connecting ranks
+located on different physical nodes.
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=\textwidth]
+	{../figures/inter_node_traffic.pdf}
+	\caption{Number of broadcast tree edges crossing
+		physical nodes under different rank placements.}
+	\label{fig:inter_node_traffic}
+\end{figure}
+
+Interleaved placement produces substantially more
+inter-node transmissions than contiguous placement.
+
+Table~\ref{tab:isomorphic_placement} compares the
+two isomorphic networks for unchunked broadcasting
+with $N=10^8$ doubles.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lrrrr}
+		\toprule
+		& \multicolumn{2}{c}{Inter-node edges}
+		& \multicolumn{2}{c}{Time (s)} \\
+		\cmidrule(lr){2-3}
+		\cmidrule(lr){4-5}
+		Placement & 3D & HC & 3D & HC \\
+		\midrule
+		Single node
+		& 0 & 0 & 0.9545 & 0.9594 \\
+		2N contiguous
+		& 2 & 2 & 0.9286 & 0.9311 \\
+		2N interleaved
+		& 48 & 16 & 2.4183 & 1.7426 \\
+		4N contiguous
+		& 3 & 3 & 0.8604 & 0.8603 \\
+		4N interleaved
+		& 48 & 48 & 2.4251 & 2.4273 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Inter-node communication and unchunked
+		broadcast times for the two isomorphic networks.}
+	\label{tab:isomorphic_placement}
+\end{table}
+
+When the inter-node edge counts are equal, the measured
+execution times are remarkably close. Under two-node
+interleaved placement, however, the 3D torus requires
+48 inter-node transmissions, compared with 16 for
+the hypercube.
+
+For $N=10^8$, this corresponds to 38.4 GB and
+12.8 GB of logical inter-node data transfer,
+respectively. The hypercube achieves approximately
+28\% lower execution time.
+
+Graph isomorphism preserves logical connectivity,
+but does not necessarily preserve physical rank
+placement. This explains why two isomorphic networks
+can exhibit different communication performance.
+
+Another notable result is that the pipelined 2D torus
+achieves a speedup of 2.18 relative to MPI\_Bcast
+under four-node interleaved placement.
+
+These results demonstrate that physical rank placement
+is an important factor in broadcast performance.
+
+\subsection{Theoretical versus Experimental Performance}
+
+The theoretical analysis in Section 6 predicts that
+pipelining is more beneficial for the 2D torus than
+for the 3D torus and hypercube.
+
+\begin{table}[H]
+	\centering
+	\begin{tabular}{lrrr}
+		\toprule
+		& Theoretical & Mean observed & Maximum observed \\
+		Topology & limit & speedup & speedup \\
+		\midrule
+		2D torus  & 2.000 & 1.250 & 1.602 \\
+		3D torus  & 1.000 & 0.909 & 1.258 \\
+		Hypercube & 1.000 & 0.911 & 1.066 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Theoretical round speedup and observed
+		pipeline speedup on a single node.}
+	\label{tab:theory_experiment}
+\end{table}
+
+For $K$ equal-sized chunks, sequential broadcasting
+requires $KD$ communication rounds. Using the pipeline
+model from Section 6.4, the theoretical round speedup is
+
+\begin{equation}
+	S_{\mathrm{round}}(K)
+	= \frac{KD}{D+(K-1)L}.
+\end{equation}
+
+As the number of chunks increases,
+
+\begin{equation}
+	\lim_{K\to\infty} S_{\mathrm{round}}(K)
+	= \frac{D}{L}.
+\end{equation}
+
+Using the values of $D$ and $L$ obtained in Section 6.4,
+the theoretical limiting speedups are 2 for the 2D
+torus and 1 for both the 3D torus and hypercube.
+
+The experimental results qualitatively support the
+theoretical predictions. The 2D torus benefits most
+from pipelining, while the 3D torus and hypercube
+have nearly identical mean observed speedups.
+
+The theoretical and experimental speedups use different
+baselines. The theoretical model compares communication
+rounds against sequential chunk broadcasts, whereas
+the experimental speedup compares execution time against
+a single unchunked broadcast.
+
+Furthermore, the theoretical model assumes idealized
+communication rounds and does not account for memory
+bandwidth, MPI overhead or network contention.
+The implementation does not explicitly synchronize
+communication rounds.
+
+Therefore, exact numerical agreement is not expected.
+Nevertheless, the theoretical model correctly identifies
+the topology with the greatest potential for pipelining.
+
+\subsection{Limitations}
+
+Although each benchmark configuration included ten
+timed repetitions, experiments were not repeated across
+multiple independent node allocations for each configuration.
+
+The broadcast methods were executed in a fixed order,
+which may introduce effects related to caching and
+memory access.
+
+Inter-node communication volumes were calculated from
+the broadcast trees rather than measured using hardware
+network counters.
+
+The optional HCOLL component of Open MPI was unavailable
+on SeaWulf. MPI\_Bcast therefore operated without this
+component.
+
+Finally, the best chunk sizes were selected from five
+tested values and are not necessarily globally optimal.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This project investigated broadcasting on three
+64-node networks: the 2D torus, 3D torus and
+6-dimensional hypercube.
+
+The adjacency matrices, distance matrices and graph
+properties were computed, and the isomorphism between
+the 3D torus and hypercube was established using
+Gray-code mapping.
+
+Custom broadcast algorithms were implemented using
+nonblocking MPI communication. The algorithms attain
+the theoretical lower bounds of eight communication
+rounds for the 2D torus and six rounds for the other
+two networks under the one-port communication model.
+
+Experiments on SeaWulf showed that MPI\_Bcast generally
+outperformed the custom implementations on a single
+node. Among the single-node experiments, pipelining
+was most effective on the 2D torus, with a maximum
+observed speedup of 1.602 relative to unchunked
+broadcasting.
+
+Physical rank placement had a substantial effect on
+performance. Despite their mathematical equivalence,
+the 3D torus and hypercube exhibited different execution
+times when their broadcast trees generated different
+inter-node communication patterns.
+
+Overall, broadcast performance depends not only on
+the logical network topology but also on message size,
+chunk size and physical rank placement.
+
+\section*{AI Usage Disclosure}
+\addcontentsline{toc}{section}{AI Usage Disclosure}
+
+Generative AI (ChatGPT) was used to assist in generating
+the interactive presentation and Gnuplot scripts for
+visualizing the experimental results. AI was also used
+for guidance on structuring the code, debugging, and mathematical explanations.
+
+\end{document}
