@@ -1,0 +1,35 @@
+{
+    "status": "completed",
+    "parameters": {
+        "topology": "torus_2d",
+        "processes": 9,
+        "count": 1000000,
+        "chunk_size": 65536
+    },
+    "results": {
+        "mpi": {
+            "median_ms": 5.119955999999981,
+            "mean_ms": 5.157325800000001,
+            "stddev_ms": 1.2259499722836082,
+            "iqr_ms": 1.1712480000000136,
+            "speedup": 1.0,
+            "bandwidth_gbs": 1.5625134278497763
+        },
+        "unchunked": {
+            "median_ms": 5.543175999999983,
+            "mean_ms": 5.641147799999957,
+            "stddev_ms": 0.5089311289189515,
+            "iqr_ms": 0.6935720000000867,
+            "speedup": 0.9236502683660047,
+            "bandwidth_gbs": 1.4432159469589319
+        },
+        "pipelined": {
+            "median_ms": 5.332256999999951,
+            "mean_ms": 5.267716200000017,
+            "stddev_ms": 0.2539683452670645,
+            "iqr_ms": 0.11851699999987364,
+            "speedup": 0.960185527441762,
+            "bandwidth_gbs": 1.500302779854773
+        }
+    }
+}

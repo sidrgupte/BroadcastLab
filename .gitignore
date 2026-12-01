@@ -22,7 +22,6 @@ __pycache__/
 *.fdb_latexmk
 
 # Local benchmark cache
-presentation/data/local/cache/
 
 # IDE and editor files
 .vscode/

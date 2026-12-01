@@ -1,0 +1,35 @@
+{
+    "status": "completed",
+    "parameters": {
+        "topology": "hypercube",
+        "processes": 64,
+        "count": 1000000,
+        "chunk_size": 16384
+    },
+    "results": {
+        "mpi": {
+            "median_ms": 20.361297999999863,
+            "mean_ms": 20.359532999999974,
+            "stddev_ms": 0.5988126072265462,
+            "iqr_ms": 0.6153850000001349,
+            "speedup": 1.0,
+            "bandwidth_gbs": 0.39290225996397943
+        },
+        "unchunked": {
+            "median_ms": 25.76395999999992,
+            "mean_ms": 26.769088200000013,
+            "stddev_ms": 3.671694533822604,
+            "iqr_ms": 2.227125999999746,
+            "speedup": 0.7903015685476893,
+            "bandwidth_gbs": 0.31051127233546494
+        },
+        "pipelined": {
+            "median_ms": 23.98199699999992,
+            "mean_ms": 23.927695999999976,
+            "stddev_ms": 0.15885546127701075,
+            "iqr_ms": 0.20638200000044904,
+            "speedup": 0.8490242910129597,
+            "bandwidth_gbs": 0.33358356270330725
+        }
+    }
+}

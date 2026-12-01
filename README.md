@@ -206,6 +206,19 @@ The JavaScript libraries are included locally, allowing the presentation to oper
 
 The live benchmark results depend on the host machine and are distinct from the SeaWulf experimental results.
 
+### Standalone Presentation
+
+The presentation can run without compiling the C++ project.
+All 42 precomputed benchmark configurations are included in
+the repository, allowing the Broadcast Race to replay measured
+results without MPI.
+
+Only Python and the dependencies listed in
+`presentation/requirements.txt` are required.
+
+MPI and a compiled C++ benchmark executable are required only
+when running fresh benchmarks.
+
 ## Documentation
 
 - [Technical Report](report/BroadcastLab_Report.pdf)
