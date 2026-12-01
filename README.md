@@ -8,7 +8,7 @@ Developed as Project 5 for the Parallel Computing course at Stony Brook Universi
 
 BroadcastLab investigates how network topology, message size, message pipelining and physical process placement affect broadcast performance.
 
-The project implements custom broadcast algorithms and compares their performance against `MPI_Bcast` through experiments on a local workstation and the SeaWulf HPC cluster.
+The project implements custom broadcast algorithms and compares their performance against `MPI_Bcast` through experiments on a local workstation and the [SeaWulf](https://rci.stonybrook.edu/hpc/clusters/seawulf) HPC cluster.
 
 ## Network Topologies
 
