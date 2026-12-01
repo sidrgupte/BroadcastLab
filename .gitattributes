@@ -1,0 +1,15 @@
+# Third-party libraries
+presentation/assets/vendor/** linguist-vendored
+
+# Interactive presentation
+presentation/** linguist-documentation
+
+# Technical report
+report/** linguist-documentation
+
+# Experimental analysis
+analysis/** linguist-documentation
+
+# Generated figures and benchmark data
+figures/** linguist-generated
+results/** linguist-generated
