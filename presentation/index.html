@@ -622,81 +622,119 @@
 <footer class="slide-footer">COMMUNICATION OPTIMIZATION / MESSAGE PIPELINING</footer>
 </section>
 
-<section class="slide" id="pipeline-theory">
-<header class="slide-header">
-<span class="brand">BROADCASTLAB</span>
-<span class="course">COMMUNICATION OPTIMIZATION</span>
-</header>
-<div class="scientific-content">
-<div class="eyebrow">04 / PIPELINE MODEL</div>
-<h2>Theoretical Pipeline Performance</h2>
-<div class="two-column">
-<div class="panel">
-<div class="panel-title">Unchunked Broadcast</div>
-<div class="bound-equation">
-                            \[
-                                T_{\mathrm{full}} = D(\alpha+\beta m)
-                            \]
-                        </div>
-<p>One complete message per transmission.</p>
-</div>
-<div class="panel">
-<div class="panel-title">Pipelined Broadcast</div>
-<div class="bound-equation">
-                            \[
-                                T_{\mathrm{pipe}} =
-                                [D+(K-1)L](\alpha+\beta c)
-                            \]
-                        </div>
-<p>L is the sufficient interval between successive chunks, accounting for sequential sends and receives.</p>
-</div>
-</div>
-<div class="panel">
-<table class="scientific-table">
-<thead>
-<tr>
-<th>Topology</th>
-<th>Diameter (D)</th>
-<th>Pipeline Interval (L)</th>
-<th>Asymptotic Round Speedup</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>2D Torus</td>
-<td>8</td>
-<td>4</td>
-<td class="optimal-rounds">2.0×</td>
-</tr>
-<tr>
-<td>3D Torus</td>
-<td>6</td>
-<td>6</td>
-<td>1.0×</td>
-</tr>
-<tr>
-<td>6D Hypercube</td>
-<td>6</td>
-<td>6</td>
-<td>1.0×</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="bound-conclusion">
 
+<section class="slide" id="pipeline-theory">
+    <header class="slide-header">
+        <span class="brand">BROADCASTLAB</span>
+        <span class="course">COMMUNICATION OPTIMIZATION</span>
+    </header>
+
+    <div class="scientific-content">
+        <div class="eyebrow">04 / PIPELINE MODEL</div>
+        <h2>Theoretical Pipeline Performance</h2>
+
+        <div class="two-column">
+            <div class="panel">
+                <div class="panel-title">Unchunked Broadcast</div>
+                <div class="bound-equation">
+                    \[
+                        T_{\mathrm{full}} = D(\alpha+\beta m)
+                    \]
+                </div>
+                <p>One complete message per transmission.</p>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">Pipelined Broadcast</div>
+                <div class="bound-equation">
+                    \[
+                        T_{\mathrm{pipe}} =
+                        [D+(K-1)L](\alpha+\beta c)
+                    \]
+                </div>
+                <p>L is the sufficient interval between successive
+                chunks, accounting for sequential sends and receives.</p>
+            </div>
+        </div>
+
+        <div class="panel">
+            <table class="scientific-table">
+                <thead>
+                    <tr>
+                        <th>Topology</th>
+                        <th>Diameter (D)</th>
+                        <th>Pipeline Interval (L)</th>
+                        <th>Asymptotic Round Speedup</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>2D Torus</td>
+                        <td>8</td>
+                        <td>4</td>
+                        <td class="optimal-rounds">2.0×</td>
+                    </tr>
+                    <tr>
+                        <td>3D Torus</td>
+                        <td>6</td>
+                        <td>6</td>
+                        <td>1.0×</td>
+                    </tr>
+                    <tr>
+                        <td>6D Hypercube</td>
+                        <td>6</td>
+                        <td>6</td>
+                        <td>1.0×</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="two-column">
+            <div class="panel">
+                <div class="panel-title">
+                    Theoretical Round Speedup
+                </div>
+                <div class="bound-equation">
                     \[
                         S_{\mathrm{rounds}} =
                         \frac{KD}{D+(K-1)L}
                         \longrightarrow \frac{D}{L}
                     \]
+                </div>
+                <p class="panel-subtitle">
+                    Relative to K sequential chunk broadcasts.
+                </p>
+            </div>
 
-                    <p>The 2D torus offers greater theoretical
-                    opportunity for pipelining.</p>
-</div>
-<p class="panel-subtitle">Round speedup compares against K sequential chunk broadcasts, not a single full-message broadcast.</p></div>
-<footer class="slide-footer">COMMUNICATION OPTIMIZATION / PIPELINE MODEL</footer>
+            <div class="panel">
+                <div class="panel-title">
+                    Theoretical Time Speedup
+                </div>
+                <div class="bound-equation">
+                    \[
+                        S_{\mathrm{time}} =
+                        \frac{D(\alpha+\beta m)}
+                        {[D+(K-1)L](\alpha+\beta c)}
+                    \]
+                </div>
+                <p class="panel-subtitle">
+                    Relative to a single unchunked broadcast.
+                </p>
+            </div>
+        </div>
+
+        <div class="bound-conclusion">
+            <p>The 2D torus offers greater theoretical
+            opportunity for pipelining.</p>
+        </div>
+    </div>
+
+    <footer class="slide-footer">
+        COMMUNICATION OPTIMIZATION / PIPELINE MODEL
+    </footer>
 </section>
+
 
 <section class="slide" id="experimental-methodology">
 <header class="slide-header">

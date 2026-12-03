@@ -1627,3 +1627,49 @@ h3 {
 .closing-hc {
     color: #a78bfa;
 }
+
+/* Slide 12: Compact pipeline theory layout */
+#pipeline-theory .scientific-content {
+    gap: 10px;
+}
+
+#pipeline-theory .panel {
+    padding: 12px 18px;
+}
+
+#pipeline-theory .panel-title {
+    margin-bottom: 6px;
+}
+
+#pipeline-theory .bound-equation {
+    padding: 4px 0;
+    margin: 4px 0;
+    font-size: 0.9em;
+}
+
+#pipeline-theory .katex-display {
+    margin: 0.35em 0;
+}
+
+#pipeline-theory .scientific-table th,
+#pipeline-theory .scientific-table td {
+    padding: 9px 14px;
+}
+
+#pipeline-theory .panel p {
+    margin: 6px 0;
+}
+
+#pipeline-theory .bound-conclusion {
+    margin: 0;
+    padding: 0;
+}
+
+#pipeline-theory .bound-conclusion p {
+    margin: 4px 0;
+}
+
+#pipeline-theory .panel-subtitle {
+    margin: 4px 0;
+    font-size: 16px;
+}
