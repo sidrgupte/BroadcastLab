@@ -1,6 +1,36 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+function torusEdgeGeometry(p, q) {
+
+    const periodic = p.distanceTo(q) > 1.01;
+
+    if (!periodic) {
+        return new THREE.BufferGeometry()
+            .setFromPoints([p, q]);
+    }
+
+    const direction = q.clone().sub(p).normalize();
+    const midpoint = p.clone().add(q).multiplyScalar(0.5);
+
+    const outward = midpoint.clone().sub(
+        direction.clone().multiplyScalar(
+            midpoint.dot(direction)
+        )
+    ).normalize();
+
+    const control = midpoint.clone().addScaledVector(
+        outward, 3.5
+    );
+
+    const curve = new THREE.QuadraticBezierCurve3(
+        p, control, q
+    );
+
+    return new THREE.BufferGeometry()
+        .setFromPoints(curve.getPoints(40));
+}
+
 async function drawTorus3D(containerId) {
 
     const A = await loadMatrix("adjacency_torus_3d.csv");
@@ -80,10 +110,10 @@ async function drawTorus3D(containerId) {
 
     const periodicMaterial = new THREE.LineDashedMaterial({
         color: "#22d3ee",
-        dashSize: 0.08,
-        gapSize: 0.06,
+        dashSize: 0.12,
+        gapSize: 0.08,
         transparent: true,
-        opacity: 0.4
+        opacity: 0.65
     });
 
     // Draw edges from adjacency matrix
@@ -97,8 +127,7 @@ async function drawTorus3D(containerId) {
 
             const periodic = p.distanceTo(q) > 1.01;
 
-            const edgeGeometry =
-                new THREE.BufferGeometry().setFromPoints([p, q]);
+            const edgeGeometry = torusEdgeGeometry(p, q);
 
             const edge = new THREE.Line(
                 edgeGeometry,
