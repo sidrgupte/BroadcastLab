@@ -84,30 +84,93 @@ function createPipelineAnimation(containerId) {
 
             const chunkWidth = 144 / chunks;
 
-            let count = 0;
+            // let count = 0;
 
-            for (let c = 0; c < chunks; ++c) {
+            // for (let c = 0; c < chunks; ++c) {
 
-                const available = received(rank, c, pipelined);
+            //     const available = received(rank, c, pipelined);
 
-                if (available) ++count;
+            //     if (available) ++count;
+
+            //     svg += `
+            //         <rect
+            //             x="${x + 8 + c * chunkWidth}"
+            //             y="${y + 88}"
+            //             width="${chunkWidth - 3}"
+            //             height="49" rx="3"
+            //             fill="${available ? colors[c] : "#243247"}"
+            //         />
+            //     `;
+            // }
+
+            // svg += `
+            //     <text x="${x + 80}" y="${y + 170}"
+            //           text-anchor="middle"
+            //           font-size="16" fill="#94a3b8">
+            //         ${count} / ${chunks} chunks
+            //     </text>
+            // `;
+
+            let progressLabel;
+
+            if (pipelined) {
+
+                const chunkWidth = 144 / chunks;
+                let count = 0;
+
+                for (let c = 0; c < chunks; ++c) {
+
+                    const available = received(rank, c, true);
+
+                    if (available) ++count;
+
+                    svg += `
+                        <rect
+                            x="${x + 8 + c * chunkWidth}"
+                            y="${y + 88}"
+                            width="${chunkWidth - 3}"
+                            height="49" rx="3"
+                            fill="${available ? colors[c] : "#243247"}"
+                        />
+                    `;
+                }
+
+                progressLabel = `${count} / ${chunks} chunks`;
+
+            } else {
+
+                const progress = rank === 0
+                    ? 1
+                    : Math.max(0, Math.min(
+                        1, (step - (rank - 1) * chunks) / chunks
+                    ));
 
                 svg += `
                     <rect
-                        x="${x + 8 + c * chunkWidth}"
+                        x="${x + 8}"
                         y="${y + 88}"
-                        width="${chunkWidth - 3}"
+                        width="144"
                         height="49" rx="3"
-                        fill="${available ? colors[c] : "#243247"}"
+                        fill="#243247"
+                    />
+
+                    <rect
+                        x="${x + 8}"
+                        y="${y + 88}"
+                        width="${144 * progress}"
+                        height="49" rx="3"
+                        fill="#3b82f6"
                     />
                 `;
+
+                progressLabel = `${Math.round(progress * 100)}% received`;
             }
 
             svg += `
                 <text x="${x + 80}" y="${y + 170}"
-                      text-anchor="middle"
-                      font-size="16" fill="#94a3b8">
-                    ${count} / ${chunks} chunks
+                    text-anchor="middle"
+                    font-size="16" fill="#94a3b8">
+                    ${progressLabel}
                 </text>
             `;
 

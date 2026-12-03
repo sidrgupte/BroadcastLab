@@ -235,9 +235,7 @@ function createTorus3DBroadcastRenderer(container, schedule) {
 
                     const periodic = p.distanceTo(q) > 1.01;
 
-                    const edgeGeometry =
-                        new THREE.BufferGeometry()
-                            .setFromPoints([p, q]);
+                    const edgeGeometry = torusEdgeGeometry(p, q);
 
                     const material = periodic
                         ? new THREE.LineDashedMaterial({
@@ -245,7 +243,7 @@ function createTorus3DBroadcastRenderer(container, schedule) {
                             dashSize: 0.08,
                             gapSize: 0.06,
                             transparent: true,
-                            opacity: 0.2
+                            opacity: 0.5
                         })
                         : new THREE.LineBasicMaterial({
                             color: "#47617e",
@@ -269,11 +267,10 @@ function createTorus3DBroadcastRenderer(container, schedule) {
 
         const u = schedule.parent[v];
 
-        const edgeGeometry =
-            new THREE.BufferGeometry().setFromPoints([
-                position(u),
-                position(v)
-            ]);
+        const edgeGeometry = torusEdgeGeometry(
+            position(u),
+            position(v)
+        );
 
         const material = new THREE.LineBasicMaterial({
             color: "#3b82f6"
