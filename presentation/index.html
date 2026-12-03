@@ -116,6 +116,7 @@
 <div class="panel">
 <div class="panel-title">2D Torus</div>
 <div class="panel-subtitle">8 × 8</div>
+<div class="panel-subtitle">\(V = \mathbb{Z}_8 \times \mathbb{Z}_8 = \{0,1,2,3,4,5,6,7\}^2\)</div>
 <div class="network-container" id="network-torus-2d"></div>
 <p class="figure-caption">
                             Periodic connections in two dimensions
@@ -124,6 +125,7 @@
 <div class="panel">
 <div class="panel-title">3D Torus</div>
 <div class="panel-subtitle">4 × 4 × 4</div>
+<div class="panel-subtitle">\(V = \mathbb{Z}_4 \times \mathbb{Z}_4 \times \mathbb{Z}_4 = \{0,1,2,3\}^3\)</div>
 <div class="network-container" id="network-torus-3d"></div>
 <p class="figure-caption">
                             Drag to rotate · Scroll to zoom
@@ -132,6 +134,7 @@
 <div class="panel">
 <div class="panel-title">6D Hypercube</div>
 <div class="panel-subtitle">2⁶</div>
+<div class="panel-subtitle">\(V =\mathbb{Z}_2 \times \mathbb{Z}_2 \times \mathbb{Z}_2 \times \mathbb{Z}_2 \times \mathbb{Z}_2 \times \mathbb{Z}_2 = \{0,1\}^6\)</div>
 <div class="network-container" id="network-hypercube"></div>
 <p class="figure-caption">
                             Connections between one-bit neighbors
@@ -140,7 +143,7 @@
 </div>
 <p class="description">
                     All three networks contain 64 vertices,
-                    but their connectivity differs.
+                    but their connectivity patterns appear different.
                 </p>
 </div>
 <footer class="slide-footer">NETWORK GEOMETRY / NETWORK TOPOLOGIES</footer>
@@ -796,11 +799,11 @@
 </header>
 <div class="scientific-content">
 <div class="eyebrow">05 / EXECUTION TIME</div>
-<h2>Execution Time Comparison</h2>
+<h2>Execution Time Comparison </h2>
 
 
 
-<div class="slide-tabs" role="tablist"><button aria-controls="tab-22-0" aria-selected="true" id="tab-22-0-button" role="tab" tabindex="0" type="button">Required timing table</button><button aria-controls="tab-22-1" aria-selected="false" id="tab-22-1-button" role="tab" tabindex="-1" type="button">Execution time plot</button></div><div aria-labelledby="tab-22-0-button" class="tab-pane" data-init="execution-time-table" id="tab-22-0" role="tabpanel"><p class="description">
+<div class="slide-tabs" role="tablist"><button aria-controls="tab-22-0" aria-selected="true" id="tab-22-0-button" role="tab" tabindex="0" type="button">Unchunked timing table</button><button aria-controls="tab-22-1" aria-selected="false" id="tab-22-1-button" role="tab" tabindex="-1" type="button">Pipelined timing table</button><button aria-controls="tab-22-2" aria-selected="false" id="tab-22-2-button" role="tab" tabindex="-1" type="button">Execution time plot</button></div><div aria-labelledby="tab-22-0-button" class="tab-pane" data-init="execution-time-table" id="tab-22-0" role="tabpanel"><p class="description">
                     Median execution time in seconds using
                     64 MPI processes on a single compute node.
                 </p><div class="panel">
@@ -842,7 +845,19 @@
                         Each custom broadcast median uses 50 measurements.
                         The MPI baseline uses 150 measurements.
                     </p>
-</div></div><div aria-labelledby="tab-22-1-button" class="tab-pane" data-init="execution-time-comparison" hidden="" id="tab-22-1" role="tabpanel"><div class="panel result-figure">
+</div></div><div aria-labelledby="tab-22-1-button" class="tab-pane" hidden="" id="tab-22-1" role="tabpanel">
+<p class="description">Best observed median execution times in seconds using 64 MPI processes on a single compute node.</p>
+<div class="panel">
+<table class="scientific-table timing-table">
+<thead><tr><th>N (doubles)</th><th>My Bcast 2D</th><th>My Bcast 3D</th><th>My Bcast HC</th><th>MPI_Bcast</th></tr></thead>
+<tbody>
+<tr><td>10⁶</td><td class="fastest-time">0.006714<br><small>512 KiB</small></td><td>0.008141<br><small>8 MiB</small></td><td>0.009859<br><small>2 MiB</small></td><td>0.006808</td></tr>
+<tr><td>10⁷</td><td class="fastest-time">0.078126<br><small>512 KiB</small></td><td>0.088660<br><small>2 MiB</small></td><td>0.095885<br><small>8 MiB</small></td><td>0.081244</td></tr>
+<tr><td>10⁸</td><td class="fastest-time">0.811032<br><small>2 MiB</small></td><td>0.996361<br><small>8 MiB</small></td><td>0.979252<br><small>2 MiB</small></td><td>0.819409</td></tr>
+</tbody></table>
+<p class="panel-subtitle">Each pipelined result is the lowest median across five tested chunk sizes (10 measurements per size). MPI_Bcast uses the pooled baseline of 150 measurements.</p>
+</div>
+</div><div aria-labelledby="tab-22-2-button" class="tab-pane" data-init="execution-time-comparison" hidden="" id="tab-22-2" role="tabpanel"><div class="panel result-figure">
 <img alt="Execution time comparison across three network topologies" src="/assets-local/assets/figures/execution_time_dark.svg"/>
 <p class="figure-caption">
                         Median execution time with interquartile error bars.
